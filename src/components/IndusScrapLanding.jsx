@@ -1923,6 +1923,17 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
         )}
       </main>
 
+      {/* Footer */}
+      <footer style={{ marginTop: "40px", padding: "16px 24px", borderTop: "1px solid #1e3827", display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "11px", color: "#64748b", flexWrap: "wrap", gap: "10px" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+          <span>© 2026 TRC Consulting Pvt. Ltd. • Indus Towers Operations • Designed by <strong style={{ color: "#10b981", fontWeight: 600 }}>Aditya</strong></span>
+        </div>
+        <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+          <ShieldCheck size={14} style={{ color: "#34d399" }} />
+          <span>256-Bit Encrypted Database Connection</span>
+        </div>
+      </footer>
+
       {/* LIVE CAMERA MODAL OVERLAY */}
       {cameraActive && (
         <div className="indus-camera-modal-backdrop">

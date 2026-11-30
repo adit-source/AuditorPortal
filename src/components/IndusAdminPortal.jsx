@@ -687,13 +687,12 @@ export default function IndusAdminPortal({ currentUser, onLogout, onSwitchToAudi
                                 {aud.employee_code || "AUD-INDUS"}
                               </span>
                               <span
-                                className={`status-chip ${
-                                  aud.account_status === "approved" || aud.account_status === "active"
-                                    ? "approved"
-                                    : aud.account_status === "suspended"
+                                className={`status-chip ${aud.account_status === "approved" || aud.account_status === "active"
+                                  ? "approved"
+                                  : aud.account_status === "suspended"
                                     ? "suspended"
                                     : "pending"
-                                }`}
+                                  }`}
                               >
                                 <span className="chip-dot" />
                                 {aud.account_status || "active"}

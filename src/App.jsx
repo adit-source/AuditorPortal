@@ -744,7 +744,7 @@ function App() {
       </div>
 
         <footer className="form-footer">
-          <span>© 2026 TRC Consulting Pvt. Ltd. All rights reserved.</span>
+          <span>© 2026 TRC Consulting Pvt. Ltd. • Designed by <strong style={{ color: "#059669", fontWeight: 600 }}>Aditya</strong></span>
           <span className="secure-badge">
             <span className="live-dot-mini" /> End-to-End Secure Terminal
           </span>
