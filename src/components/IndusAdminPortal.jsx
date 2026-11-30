@@ -87,6 +87,17 @@ const SCRAP_CATEGORIES = [
   "Shelter & Enclosure Scrap"
 ];
 
+const parseJsonArray = (val) => {
+  if (!val) return [];
+  if (Array.isArray(val)) return val;
+  try {
+    const parsed = JSON.parse(val);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+};
+
 export default function IndusAdminPortal({ currentUser, onLogout, onSwitchToAuditor }) {
   const [activeTab, setActiveTab] = useState("overview"); // "overview" | "audits" | "auditors" | "attendance"
   const [activeNav, setActiveNav] = useState("dashboard"); // "dashboard" | "documents" | "users" | "logs"
@@ -214,7 +225,7 @@ export default function IndusAdminPortal({ currentUser, onLogout, onSwitchToAudi
       return;
     }
     try {
-      const res = await fetch(`http://auditorportal-backend.onrender.com/api/indus/audits/${id}`, {
+      const res = await fetch(`${API_BASE_URL}/indus/audits/${id}`, {
         method: "DELETE",
       });
       const data = await res.json();
@@ -1571,6 +1582,18 @@ export default function IndusAdminPortal({ currentUser, onLogout, onSwitchToAudi
                     <span style={{ color: "#64748b", display: "block" }}>Vehicle / Slip No</span>
                     <strong style={{ color: "#ffffff" }}>{selectedAudit.vehicle_number || "N/A"} • #{selectedAudit.weighbridge_slip_no || "-"}</strong>
                   </div>
+                  {selectedAudit.phone && (
+                    <div>
+                      <span style={{ color: "#64748b", display: "block" }}>Auditor Contact & Blood Group</span>
+                      <strong style={{ color: "#34d399" }}>{selectedAudit.phone} • {selectedAudit.blood_group || "O+"} ({selectedAudit.qualification || "Graduation"})</strong>
+                    </div>
+                  )}
+                  {selectedAudit.buyer_name && (
+                    <div>
+                      <span style={{ color: "#64748b", display: "block" }}>Buyer & Lifted Qty</span>
+                      <strong style={{ color: "#ffffff" }}>{selectedAudit.buyer_name} • {selectedAudit.qty_lifted || selectedAudit.net_weight || 0} {selectedAudit.uom || "MT"}</strong>
+                    </div>
+                  )}
                 </div>
               </div>
 
