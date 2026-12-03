@@ -326,6 +326,9 @@
   max-height: 100vh;
   overflow-y: auto;
   overflow-x: hidden;
+  scroll-behavior: smooth;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
   background-color: var(--pod-canvas-bg);
 }
 
@@ -2915,4 +2918,50 @@
   color: #ffffff !important;
   border-color: #064e3b !important;
   transform: translateX(-2px) !important;
+}
+
+/* =============================================================
+   GLOBAL SMOOTHNESS & GPU-ACCELERATED TRANSITIONS
+   ============================================================= */
+@keyframes podSmoothEnter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.pod-canvas > *,
+.indus-step-panel,
+.audit-showcase-card,
+.overview-stat-card {
+  animation: podSmoothEnter 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.audit-showcase-card,
+.overview-stat-card,
+.pod-nav-item,
+.indus-step-btn,
+.btn-card-review,
+.btn-back-dash {
+  transition:
+    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease !important;
+  will-change: transform;
+}
+
+.audit-showcase-card:hover,
+.overview-stat-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 26px rgba(7, 42, 27, 0.1) !important;
+}
+
+.pod-sidebar {
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1) !important;
 }
