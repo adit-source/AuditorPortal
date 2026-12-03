@@ -659,7 +659,7 @@ export default function PunchInLanding({ onNavigateToAuth }) {
       {/* Footer */}
       <footer className="landing-footer">
         <div className="footer-left">
-          <span>© 2026 TRC Consulting Pvt. Ltd. • Designed by <strong style={{ color: "#10b981", fontWeight: 600 }}>Aditya</strong></span>
+          <span>© 2026 TRC Consulting Pvt. Ltd. • Designed by <strong style={{ color: "#10b981", fontWeight: 600 }}>Aditya Kumar</strong></span>
           <span className="dot-sep">•</span>
           <span>Enterprise Auditor Biometric Portal</span>
         </div>

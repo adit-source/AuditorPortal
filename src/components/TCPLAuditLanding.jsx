@@ -1671,7 +1671,7 @@ ${remarks || "Physical inspection verified against dispatch manifest."}
       {/* Footer */}
       <footer className="tcpl-footer">
         <div className="footer-left">
-          <span>© 2026 TRC Consulting Pvt. Ltd. • Field Auditor Terminal • Designed by <strong style={{ color: "#10b981", fontWeight: 600 }}>Aditya</strong></span>
+          <span>© 2026 TRC Consulting Pvt. Ltd. • Field Auditor Terminal • Designed by <strong style={{ color: "#10b981", fontWeight: 600 }}>Aditya Kumar</strong></span>
           <span className="footer-sep">•</span>
           <span>End-to-End Encrypted Cloud Archival</span>
         </div>

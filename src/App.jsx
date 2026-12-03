@@ -90,7 +90,7 @@ function App() {
   const [backendStatus, setBackendStatus] = useState("checking"); // "online" | "offline" | "checking"
 
   // Simple form states (Field Auditor portal only)
-  const [assignedPortal, setAssignedPortal] = useState("TCPL");
+  const [assignedPortal, setAssignedPortal] = useState("INDUS");
   const [fullName, setFullName] = useState("");
   const [assignedState, setAssignedState] = useState("Maharashtra");
   const [email, setEmail] = useState("");
@@ -285,7 +285,7 @@ function App() {
         setPassword("");
         setAlertInfo({
           type: "success",
-          message: "Account created for TCPL Packaging! Please sign in."
+          message: `Account created for ${assignedPortal === "INDUS" ? "Indus Towers Scrap Lifting" : "TCPL Packaging"}! Please sign in.`
         });
       } else {
         setAlertInfo({
@@ -565,8 +565,8 @@ function App() {
                       className="custom-select"
                       style={{ color: "#34d399", fontWeight: 600 }}
                     >
-                      <option value="TCPL">🏭 TCPL Packaging Inspection</option>
                       <option value="INDUS">🗼 Indus Towers Scrap Lifting</option>
+                      <option value="TCPL">🏭 TCPL Packaging Inspection</option>
                     </select>
                   </div>
                 </div>
@@ -743,11 +743,8 @@ function App() {
         </div>
       </div>
 
-        <footer className="form-footer">
-          <span>© 2026 TRC Consulting Pvt. Ltd. • Designed by <strong style={{ color: "#059669", fontWeight: 600 }}>Aditya</strong></span>
-          <span className="secure-badge">
-            <span className="live-dot-mini" /> End-to-End Secure Terminal
-          </span>
+        <footer className="form-footer" style={{ justifyContent: "center", textAlign: "center" }}>
+          <span>Designed by <strong style={{ color: "#059669", fontWeight: 600 }}>Aditya Kumar</strong></span>
         </footer>
       </section>
 

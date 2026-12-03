@@ -42,6 +42,12 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
   // Workflow steps: 1 (Auditor Details & Selfie) -> 2 (DO & Equipment) -> 3 (Invoices) -> 4 (Punch Out & Submit)
   const [currentStep, setCurrentStep] = useState(1);
 
+  // Auditor Attendance Panel State
+  const [showAttendance, setShowAttendance] = useState(false);
+  const [myAttendanceLogs, setMyAttendanceLogs] = useState([]);
+  const [attendanceLoading, setAttendanceLoading] = useState(false);
+  const [punchingNow, setPunchingNow] = useState(false);
+
   // -------------------------------------------------------------
   // 1. AUDITOR DETAILS (PAGE 1)
   // -------------------------------------------------------------
@@ -246,6 +252,63 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
     refreshGPS();
   }, []);
 
+  // Fetch Auditor's own Attendance Logs
+  const fetchMyAttendance = async () => {
+    const empCode = currentUser?.employee_code || "AUD-INDUS-201";
+    setAttendanceLoading(true);
+    try {
+      const res = await fetch(`${API_BASE_URL}/attendance/logs?employee_code=${encodeURIComponent(empCode)}`);
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setMyAttendanceLogs(data.logs || []);
+      }
+    } catch (err) {
+      console.error("Failed to fetch attendance:", err);
+    } finally {
+      setAttendanceLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchMyAttendance();
+  }, [currentUser?.employee_code]);
+
+  // Record Attendance Punch (IN / OUT) to backend
+  const recordAttendancePunch = async (punchType, selfieData = null, showFeedback = false) => {
+    const empCode = currentUser?.employee_code || "AUD-INDUS-201";
+    setPunchingNow(true);
+    try {
+      const res = await fetch(`${API_BASE_URL}/attendance/punch`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          employee_code: empCode,
+          auditor_name: (auditorName || currentUser?.full_name || "Indus Auditor").trim(),
+          punch_type: punchType,
+          gps_lat: gpsData.lat || null,
+          gps_lng: gpsData.lng || null,
+          location_name: gpsData.locationName || "Indus Verified Site",
+          selfie_data: selfieData,
+          verification_status: "VERIFIED",
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        if (showFeedback) {
+          showToast("success", `Attendance Punch ${punchType} recorded!`);
+        }
+        fetchMyAttendance();
+      } else if (showFeedback) {
+        showToast("error", data.message || "Failed to record punch");
+      }
+    } catch (err) {
+      console.error("Attendance punch error:", err);
+      if (showFeedback) showToast("error", "Network error while recording punch");
+    } finally {
+      setPunchingNow(false);
+    }
+  };
+
   // Camera Management
   const startCamera = async (type) => {
     setActiveCameraType(type);
@@ -322,10 +385,12 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
 
     if (type === "entry") {
       setEntrySelfie(base64);
-      showToast("success", "Entry Live Selfie captured!");
+      recordAttendancePunch("IN", base64, false);
+      showToast("success", "Entry Live Selfie captured & Attendance Punched IN!");
     } else if (type === "exit") {
       setExitSelfie(base64);
-      showToast("success", "Punch Out Selfie captured!");
+      recordAttendancePunch("OUT", base64, false);
+      showToast("success", "Punch Out Selfie captured & Attendance Punched OUT!");
     } else if (type === "passport") {
       setPassportPhoto(base64);
       showToast("success", "Passport size photo captured!");
@@ -460,6 +525,32 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
             <span>{currentTime.toLocaleTimeString()}</span>
           </div>
 
+          <button
+            type="button"
+            onClick={() => {
+              const next = !showAttendance;
+              setShowAttendance(next);
+              if (next) fetchMyAttendance();
+            }}
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: "6px",
+              padding: "7px 13px",
+              borderRadius: "9px",
+              border: showAttendance ? "1.5px solid #059669" : "1px solid #cbd5e1",
+              background: showAttendance ? "#059669" : "#ffffff",
+              color: showAttendance ? "#ffffff" : "#0f172a",
+              fontSize: "12px",
+              fontWeight: "700",
+              cursor: "pointer"
+            }}
+            title="View & Manage My Attendance"
+          >
+            <Calendar size={14} />
+            <span>{showAttendance ? "Back to Audit" : "My Attendance"}</span>
+          </button>
+
           {isAdmin && onSwitchToAdmin && (
             <button
               type="button"
@@ -514,6 +605,192 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
           </div>
         </div>
 
+        {/* ============================================================= */}
+        {/* AUDITOR SELF-SERVICE ATTENDANCE PANEL                         */}
+        {/* ============================================================= */}
+        {showAttendance ? (
+          <div style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
+            <div style={{
+              background: "#ffffff",
+              borderRadius: "16px",
+              border: "1px solid #e2e8f0",
+              padding: "22px",
+              boxShadow: "0 4px 16px rgba(15, 23, 42, 0.04)"
+            }}>
+              <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "12px", marginBottom: "18px" }}>
+                <div>
+                  <h3 style={{ margin: 0, fontSize: "18px", fontWeight: "800", color: "#0f172a", display: "flex", alignItems: "center", gap: "8px" }}>
+                    <Calendar size={19} style={{ color: "#059669" }} />
+                    <span>My Attendance & Shift Punch Log</span>
+                  </h3>
+                  <p style={{ margin: "4px 0 0", fontSize: "12.5px", color: "#64748b" }}>
+                    Auditor: <strong>{auditorName || currentUser?.full_name}</strong> ({currentUser?.employee_code || "AUD-INDUS-201"})
+                  </p>
+                </div>
+
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "10px" }}>
+                  <button
+                    type="button"
+                    disabled={punchingNow}
+                    onClick={() => recordAttendancePunch("IN", entrySelfie || null, true)}
+                    style={{
+                      padding: "9px 16px",
+                      borderRadius: "10px",
+                      border: "none",
+                      background: "#059669",
+                      color: "#ffffff",
+                      fontSize: "12.5px",
+                      fontWeight: "800",
+                      cursor: "pointer",
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "6px"
+                    }}
+                  >
+                    <CheckCircle2 size={15} />
+                    <span>Punch IN</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={punchingNow}
+                    onClick={() => recordAttendancePunch("OUT", exitSelfie || null, true)}
+                    style={{
+                      padding: "9px 16px",
+                      borderRadius: "10px",
+                      border: "1.5px solid #dc2626",
+                      background: "#fef2f2",
+                      color: "#b91c1c",
+                      fontSize: "12.5px",
+                      fontWeight: "800",
+                      cursor: "pointer",
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "6px"
+                    }}
+                  >
+                    <Clock size={15} />
+                    <span>Punch OUT</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={fetchMyAttendance}
+                    style={{
+                      padding: "9px 14px",
+                      borderRadius: "10px",
+                      border: "1px solid #cbd5e1",
+                      background: "#f8fafc",
+                      color: "#334155",
+                      fontSize: "12px",
+                      fontWeight: "700",
+                      cursor: "pointer",
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "6px"
+                    }}
+                  >
+                    <RefreshCw size={14} className={attendanceLoading ? "animate-spin" : ""} />
+                    <span>Refresh</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* SUMMARY CARDS */}
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: "12px", marginBottom: "20px" }}>
+                <div style={{ background: "#f0fdf4", border: "1px solid #bbf7d0", borderRadius: "12px", padding: "14px" }}>
+                  <div style={{ fontSize: "11px", fontWeight: "700", color: "#15803d", textTransform: "uppercase" }}>Total Punches</div>
+                  <div style={{ fontSize: "24px", fontWeight: "900", color: "#0f172a", marginTop: "4px" }}>{myAttendanceLogs.length}</div>
+                </div>
+                <div style={{ background: "#ecfeff", border: "1px solid #a5f3fc", borderRadius: "12px", padding: "14px" }}>
+                  <div style={{ fontSize: "11px", fontWeight: "700", color: "#0e7490", textTransform: "uppercase" }}>Punch INs</div>
+                  <div style={{ fontSize: "24px", fontWeight: "900", color: "#0f172a", marginTop: "4px" }}>
+                    {myAttendanceLogs.filter(l => l.punch_type === "IN").length}
+                  </div>
+                </div>
+                <div style={{ background: "#fef2f2", border: "1px solid #fecaca", borderRadius: "12px", padding: "14px" }}>
+                  <div style={{ fontSize: "11px", fontWeight: "700", color: "#b91c1c", textTransform: "uppercase" }}>Punch OUTs</div>
+                  <div style={{ fontSize: "24px", fontWeight: "900", color: "#0f172a", marginTop: "4px" }}>
+                    {myAttendanceLogs.filter(l => l.punch_type === "OUT").length}
+                  </div>
+                </div>
+                <div style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: "12px", padding: "14px" }}>
+                  <div style={{ fontSize: "11px", fontWeight: "700", color: "#475569", textTransform: "uppercase" }}>Current Status</div>
+                  <div style={{ fontSize: "15px", fontWeight: "800", color: myAttendanceLogs[0]?.punch_type === "IN" ? "#059669" : "#334155", marginTop: "8px" }}>
+                    {myAttendanceLogs.length === 0 ? "No Punches Yet" : myAttendanceLogs[0].punch_type === "IN" ? "● On Shift (Punched IN)" : "● Punched OUT"}
+                  </div>
+                </div>
+              </div>
+
+              {/* ATTENDANCE LOG TABLE */}
+              {attendanceLoading ? (
+                <div style={{ padding: "32px", textAlign: "center", color: "#64748b", fontSize: "13px" }}>
+                  Loading your attendance records...
+                </div>
+              ) : myAttendanceLogs.length === 0 ? (
+                <div style={{ padding: "36px", textAlign: "center", background: "#f8fafc", borderRadius: "12px", border: "1px dashed #cbd5e1", color: "#64748b", fontSize: "13px" }}>
+                  No attendance punches recorded yet. Click <strong>Punch IN</strong> above or capture your Entry Selfie to record your shift!
+                </div>
+              ) : (
+                <div style={{ overflowX: "auto" }}>
+                  <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "12.5px", textAlign: "left" }}>
+                    <thead>
+                      <tr style={{ background: "#f8fafc", borderBottom: "1px solid #e2e8f0", color: "#475569", textTransform: "uppercase", fontSize: "11px" }}>
+                        <th style={{ padding: "10px 12px" }}>Date & Time</th>
+                        <th style={{ padding: "10px 12px" }}>Punch Type</th>
+                        <th style={{ padding: "10px 12px" }}>Site / GPS Location</th>
+                        <th style={{ padding: "10px 12px" }}>Status</th>
+                        <th style={{ padding: "10px 12px" }}>Selfie</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {myAttendanceLogs.map((log) => (
+                        <tr key={log.id} style={{ borderBottom: "1px solid #f1f5f9" }}>
+                          <td style={{ padding: "10px 12px", fontWeight: "600", color: "#0f172a" }}>
+                            {new Date(log.timestamp).toLocaleString("en-IN")}
+                          </td>
+                          <td style={{ padding: "10px 12px" }}>
+                            <span style={{
+                              padding: "3px 10px",
+                              borderRadius: "999px",
+                              fontSize: "11px",
+                              fontWeight: "800",
+                              background: log.punch_type === "IN" ? "#dcfce7" : "#fee2e2",
+                              color: log.punch_type === "IN" ? "#15803d" : "#b91c1c"
+                            }}>
+                              {log.punch_type}
+                            </span>
+                          </td>
+                          <td style={{ padding: "10px 12px", color: "#475569", maxWidth: "280px" }}>
+                            <div>{log.location_name || "Verified Site"}</div>
+                            {log.gps_lat && log.gps_lng && (
+                              <div style={{ fontSize: "10.5px", color: "#94a3b8", fontFamily: "monospace" }}>
+                                {Number(log.gps_lat).toFixed(5)}, {Number(log.gps_lng).toFixed(5)}
+                              </div>
+                            )}
+                          </td>
+                          <td style={{ padding: "10px 12px" }}>
+                            <span style={{ fontSize: "11px", fontWeight: "700", color: "#059669" }}>
+                              ✔ {log.verification_status || "VERIFIED"}
+                            </span>
+                          </td>
+                          <td style={{ padding: "10px 12px" }}>
+                            {log.selfie_data ? (
+                              <img src={log.selfie_data} alt="Punch" style={{ width: "42px", height: "42px", objectFit: "cover", borderRadius: "8px", border: "1px solid #cbd5e1" }} />
+                            ) : (
+                              <span style={{ fontSize: "11px", color: "#94a3b8" }}>GPS Only</span>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </div>
+        ) : (
+          <>
         {/* 4-STEP STEPPER */}
         <div className="indus-stepper">
           <button
@@ -1508,6 +1785,8 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
             </div>
           </div>
         )}
+          </>
+        )}
       </main>
 
       {/* CAMERA MODAL OVERLAY */}
@@ -1640,7 +1919,7 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
       {/* Footer */}
       <footer style={{ marginTop: "40px", padding: "18px 24px", borderTop: "1px solid #e2e8f0", background: "#ffffff", display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "11.5px", color: "#64748b", flexWrap: "wrap", gap: "10px" }}>
         <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-          <span>© 2026 TRC Consulting Pvt. Ltd. • Indus Towers Operations • Designed by <strong style={{ color: "#059669", fontWeight: 700 }}>Aditya</strong></span>
+          <span>© 2026 TRC Consulting Pvt. Ltd. • Indus Towers Operations • Designed by <strong style={{ color: "#059669", fontWeight: 700 }}>Aditya Kumar</strong></span>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
           <ShieldCheck size={14} style={{ color: "#059669" }} />

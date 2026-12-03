@@ -137,7 +137,7 @@ export default function PodLayout({
           <span className="pod-version-pill">v2.5</span>
         </div>
         <div style={{ marginTop: "10px", fontSize: "11px", color: "rgba(255, 255, 255, 0.45)", textAlign: "center", letterSpacing: "0.02em" }}>
-          Designed by <span style={{ color: "#34d399", fontWeight: 600 }}>Aditya</span>
+          Designed by <span style={{ color: "#34d399", fontWeight: 600 }}>Aditya Kumar</span>
         </div>
       </aside>
 

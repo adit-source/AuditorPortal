@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import trcLogo from "../assets/trc-logo-dark.png";
 import PodLayout from "./PodLayout";
 import PodDashboardHeader from "./PodDashboardHeader";
+import { API_BASE_URL } from "../config";
 import {
   Users,
   ShieldCheck,
@@ -118,6 +119,10 @@ export default function IndusAdminPortal({ currentUser, onLogout, onSwitchToAudi
   const [audits, setAudits] = useState([]);
   const [auditors, setAuditors] = useState([]);
   const [attendanceLogs, setAttendanceLogs] = useState([]);
+  const [manDaysSummary, setManDaysSummary] = useState([]);
+  const [manDaysMonth, setManDaysMonth] = useState("ALL");
+  const [attendanceSubTab, setAttendanceSubTab] = useState("mandays"); // "mandays" | "logs"
+  const [selectedManDayAuditor, setSelectedManDayAuditor] = useState(null);
 
   // Filters & Search
   const [searchQuery, setSearchQuery] = useState("");
@@ -174,22 +179,29 @@ export default function IndusAdminPortal({ currentUser, onLogout, onSwitchToAudi
     }
   };
 
-  // Fetch Attendance Logs when on attendance tab
+  // Fetch Attendance Logs & Man-Days Summary when on attendance tab
   useEffect(() => {
     if (activeTab !== "attendance") return;
     const fetchAttendance = async () => {
       try {
-        const res = await fetch(`${API_BASE_URL}/admin/attendance`);
-        const data = await res.json();
-        if (data.success) {
-          setAttendanceLogs(data.logs || []);
+        const [attRes, mdRes] = await Promise.all([
+          fetch(`${API_BASE_URL}/admin/attendance`),
+          fetch(`${API_BASE_URL}/indus/man-days?month=${encodeURIComponent(manDaysMonth)}`),
+        ]);
+        const attData = await attRes.json();
+        if (attData.success) {
+          setAttendanceLogs(attData.logs || []);
+        }
+        const mdData = await mdRes.json();
+        if (mdData.success) {
+          setManDaysSummary(mdData.summary || []);
         }
       } catch (err) {
-        console.error("Attendance fetch error:", err);
+        console.error("Attendance / Man-days fetch error:", err);
       }
     };
     fetchAttendance();
-  }, [activeTab, refreshKey]);
+  }, [activeTab, refreshKey, manDaysMonth]);
 
   // Review Audit (Approve / Reject)
   const handleReviewAudit = async () => {
@@ -332,253 +344,111 @@ export default function IndusAdminPortal({ currentUser, onLogout, onSwitchToAudi
     showToast("success", `Downloaded ${filename}`);
   };
 
-  // Export Single Audit in exact Microsoft Forms Response Format with Embedded Live Photos
-  const handleExportSingleAuditExcel = (audit) => {
-    if (!audit) return;
-    const id = audit.id;
-    const passNo = `IND-${id}`;
-    const timestamp = audit.created_at ? new Date(audit.created_at).toLocaleString("en-IN") : new Date().toLocaleString("en-IN");
-    const auditor = audit.auditor_name || "Indus Scrap Auditor";
-    const empCode = audit.employee_code || "AUD-INDUS";
-    const warehouse = audit.warehouse_location || audit.site_name || "";
-    const asset = audit.asset_name || audit.scrap_category || "";
-    const lot = audit.lot_no || "";
-    const auction = audit.auction_no || "";
-    const aucDate = audit.auction_date || "";
-    const ninetyDate = audit.ninety_percent_date || "";
-    const doStat = audit.do_status || "New DO";
-    const doNum = audit.do_no || audit.site_id || "";
-    const doDt = audit.do_date || "";
-    const lastDelDate = audit.last_delivery_date || "";
-    const totQty = audit.total_quantity || "";
-    const doVal = audit.do_value || "";
-    const invDt = audit.invoice_date || "";
-    const invNo = audit.invoice_no || "";
-    const txnNo = audit.transaction_no || "";
-    const curQty = audit.quantity || `${audit.net_weight || 0} MT`;
-    const totVal = audit.total_value || "";
-    const vendor = audit.vendor_name || "";
-    const vehicle = audit.vehicle_number || "";
-    const driver = audit.driver_name || "";
-    const phone = audit.driver_phone || "";
-    const slipNo = audit.weighbridge_slip_no || "";
-    const gross = audit.gross_weight || 0;
-    const tare = audit.tare_weight || 0;
-    const net = audit.net_weight || 0;
-    const gpsIn = audit.login_gps || "Verified";
-    const entryImg = audit.login_selfie;
-    const exitImg = audit.exit_selfie;
+  // Helper: Expand an audit into flat 21-column rows (one row per invoice/lot)
+  const buildIndusExportRows = (auditsList) => {
+    const rows = [];
+    for (const a of auditsList) {
+      const lots = parseJsonArray(a.equipment_lots);
+      const invs = parseJsonArray(a.invoices);
+      const primaryLot = lots[0] || {};
 
-    const html = `
-<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
-  <head>
-    <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
-    <style>
-      body { font-family: 'Segoe UI', Calibri, Arial, sans-serif; font-size: 10pt; }
-      table { border-collapse: collapse; width: 100%; }
-      th { background-color: #059669; color: #ffffff; font-weight: bold; border: 1px solid #047857; padding: 10px; font-size: 10pt; text-align: left; }
-      td { border: 1px solid #cbd5e1; padding: 8px 10px; font-size: 9.5pt; vertical-align: top; }
-      .header-title { background-color: #064e3b; color: #ffffff; font-size: 14pt; font-weight: bold; text-align: center; padding: 14px; }
-      .section-divider { background-color: #f0fdf4; color: #065f46; font-weight: bold; font-size: 10.5pt; border: 1px solid #a7f3d0; padding: 8px 10px; }
-      .label-cell { background-color: #f8fafc; font-weight: bold; color: #334155; }
-      .value-cell { background-color: #ffffff; color: #0f172a; }
-    </style>
-  </head>
-  <body>
-    <table>
-      <tr>
-        <th colspan="4" class="header-title">
-          INDUS TOWERS SCRAP DISPATCH MANIFEST & WEIGHBRIDGE PASS #${passNo}
-        </th>
-      </tr>
-      <tr>
-        <td class="label-cell" style="width: 200px;">Official Gate-Pass No:</td>
-        <td class="value-cell" style="color: #065f46; font-weight: bold;">#${passNo}</td>
-        <td class="label-cell" style="width: 200px;">Submission Timestamp:</td>
-        <td class="value-cell">${timestamp}</td>
-      </tr>
-      <tr>
-        <td class="label-cell">Auditor Name:</td>
-        <td class="value-cell">${auditor} (${empCode})</td>
-        <td class="label-cell">Warehouse Yard:</td>
-        <td class="value-cell">${warehouse}</td>
-      </tr>
-      <tr>
-        <td class="label-cell">Asset / Scrap:</td>
-        <td class="value-cell"><b>${asset}</b></td>
-        <td class="label-cell">Lot Number:</td>
-        <td class="value-cell" style="font-weight: bold; color: #059669;">${lot}</td>
-      </tr>
-      <tr>
-        <td class="label-cell">Auction No & Date:</td>
-        <td class="value-cell">${auction} (${aucDate})</td>
-        <td class="label-cell">90% Payment Date:</td>
-        <td class="value-cell">${ninetyDate}</td>
-      </tr>
-      <tr>
-        <td class="label-cell">Delivery Order (DO):</td>
-        <td class="value-cell" style="font-weight: bold; color: #059669;">${doNum} (${doStat})</td>
-        <td class="label-cell">DO Date / Last Date:</td>
-        <td class="value-cell">${doDt} / ${lastDelDate}</td>
-      </tr>
-      <tr>
-        <td class="label-cell">Total DO Qty / Value:</td>
-        <td class="value-cell">${totQty} / ₹ ${doVal}</td>
-        <td class="label-cell">Invoice No / Date:</td>
-        <td class="value-cell">${invNo || "N/A"} (${invDt || "N/A"})</td>
-      </tr>
-      <tr>
-        <td class="label-cell">Current Lifted Qty:</td>
-        <td class="value-cell" style="font-weight: bold; color: #d97706;">${curQty}</td>
-        <td class="label-cell">Total Value Lifted:</td>
-        <td class="value-cell" style="font-weight: bold; color: #d97706;">₹ ${totVal}</td>
-      </tr>
-      <tr>
-        <td class="label-cell">Scrap Vendor (Buyer):</td>
-        <td class="value-cell"><b>${vendor}</b></td>
-        <td class="label-cell">Truck / Vehicle No:</td>
-        <td class="value-cell" style="font-weight: bold; color: #059669;">${vehicle}</td>
-      </tr>
-      <tr>
-        <td class="label-cell">Driver Name & Phone:</td>
-        <td class="value-cell">${driver} (${phone})</td>
-        <td class="label-cell">Weighbridge Slip:</td>
-        <td class="value-cell">${slipNo}</td>
-      </tr>
-      <tr>
-        <td class="label-cell">Gross Weight:</td>
-        <td class="value-cell">${gross} MT</td>
-        <td class="label-cell">Tare (Empty) Weight:</td>
-        <td class="value-cell">${tare} MT</td>
-      </tr>
-      <tr style="background-color: #ecfdf5;">
-        <td class="label-cell" style="background-color: #d1fae5; color: #064e3b; font-size: 11pt;">NET SCRAP TONNAGE:</td>
-        <td class="value-cell" colspan="3" style="font-size: 14pt; font-weight: bold; color: #064e3b;">
-          ${net} MT
-        </td>
-      </tr>
-      <tr>
-        <td class="label-cell">Live Verified GPS Address:</td>
-        <td class="value-cell" colspan="3">${gpsIn}</td>
-      </tr>
-      <tr>
-        <td class="label-cell">Status & Remarks:</td>
-        <td class="value-cell" colspan="3"><b>${audit.audit_status || "SUBMITTED"}</b> • ${audit.admin_remarks || "Verified"}</td>
-      </tr>
-    </table>
-  </body>
-</html>`;
-
-    const blob = new Blob([html], { type: "application/vnd.ms-excel;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `Indus_Forms_GatePass_${passNo}.xls`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-    showToast("success", `Downloaded Gate-Pass #${passNo} Excel`);
+      const rowCount = Math.max(invs.length, lots.length, 1);
+      for (let i = 0; i < rowCount; i++) {
+        const lot = lots[i] || primaryLot;
+        const inv = invs[i] || {};
+        rows.push({
+          circle: a.state || "",
+          whLocation: a.warehouse_location || a.site_name || "",
+          equipmentCategory: lot.equipmentCategory || a.asset_name || a.scrap_category || "",
+          auctionNumber: lot.auctionNo || a.auction_no || "",
+          lotNumber: lot.lotNo || a.lot_no || "",
+          auctionDate: lot.auctionDate || a.auction_date || "",
+          tenPercentDate: a.ten_percent_date || "",
+          ninetyPercentDate: a.ninety_percent_date || "",
+          doNumber: a.do_no || a.site_id || "",
+          doDate: a.do_date || "",
+          lastDateOfDo: a.last_delivery_date || "",
+          totalDoQuantity: a.total_quantity || "",
+          qtyLifted: inv.qtyLifted ?? (i === 0 ? (a.qty_lifted ?? a.net_weight ?? a.quantity ?? "") : ""),
+          uom: inv.uom || (i === 0 ? (a.uom || a.weight_unit || "MT") : "MT"),
+          ratePerUnit: inv.ratePerUnit ?? (i === 0 ? (a.rate_per_unit ?? "") : ""),
+          invoiceValue: inv.invoiceValue ?? (i === 0 ? (a.invoice_value ?? a.total_value ?? "") : ""),
+          transactionNumber: inv.transactionNo || (i === 0 ? (a.transaction_no || "") : ""),
+          invoiceNo: inv.invoiceNo || (i === 0 ? (a.invoice_no || "") : ""),
+          invoiceDate: inv.invoiceDate || (i === 0 ? (a.invoice_date || "") : ""),
+          buyerName: inv.buyerName || (i === 0 ? (a.buyer_name || a.vendor_name || "") : ""),
+          vehicleNumber: inv.vehicleNumber || (i === 0 ? (a.vehicle_number || "") : ""),
+        });
+      }
+    }
+    return rows;
   };
 
-  // Export All Audits to Master Excel
-  const handleExportAllAuditsExcel = (auditsList) => {
-    if (!auditsList || auditsList.length === 0) {
-      showToast("error", "No scrap audits available to export");
-      return;
-    }
-
-    const rowsHtml = auditsList.map((a, idx) => {
-      const entryImg = a.login_selfie
-        ? `<img src="${a.login_selfie}" width="90" height="90" style="object-fit:cover; border-radius:4px; border:1px solid #10b981;" />`
-        : `<span style="color:#94a3b8; font-size:9pt;">No Entry Photo</span>`;
-      const exitImg = a.exit_selfie
-        ? `<img src="${a.exit_selfie}" width="90" height="90" style="object-fit:cover; border-radius:4px; border:1px solid #059669;" />`
-        : `<span style="color:#94a3b8; font-size:9pt;">Pending Gate-Out</span>`;
-
-      return `
+  const renderIndusSeparatedExcel = (rows, filename) => {
+    const esc = (v) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    const rowsHtml = rows.map((r) => `
       <tr>
-        <td style="font-weight:bold; text-align:center;">${idx + 1}</td>
-        <td style="color:#059669; font-weight:bold;">#IND-${a.id}</td>
-        <td>${a.created_at ? new Date(a.created_at).toLocaleString("en-IN") : ""}</td>
-        <td>${a.auditor_email || "auditor@indus.com"}</td>
-        <td>${a.auditor_name || ""}</td>
-        <td>${a.auditor_name || ""} (${a.employee_code || "AUD-INDUS"})</td>
-        <td>${a.warehouse_location || a.site_name || ""}</td>
-        <td><b>${a.asset_name || a.scrap_category || ""}</b></td>
-        <td style="font-weight:bold; color:#059669;">${a.lot_no || ""}</td>
-        <td>${a.auction_no || ""}</td>
-        <td>${a.do_status || "New DO"}</td>
-        <td style="font-weight:bold; color:#059669;">${a.do_no || a.site_id || ""}</td>
-        <td>${a.do_date || ""}</td>
-        <td>${a.total_quantity || ""}</td>
-        <td>₹ ${a.do_value || ""}</td>
-        <td>${a.quantity || `${a.net_weight || 0} MT`}</td>
-        <td>₹ ${a.total_value || ""}</td>
-        <td><b>${a.vendor_name || ""}</b></td>
-        <td style="font-weight:bold; color:#059669;">${a.vehicle_number || ""}</td>
-        <td>${a.driver_name || ""} (${a.driver_phone || ""})</td>
-        <td>${a.weighbridge_slip_no || ""}</td>
-        <td>${a.gross_weight || 0} MT</td>
-        <td>${a.tare_weight || 0} MT</td>
-        <td style="font-weight:bold; color:#064e3b; font-size:11pt;">${a.net_weight || 0} MT</td>
-        <td>${a.login_gps || ""}</td>
-        <td>${a.audit_status || "SUBMITTED"}</td>
-        <td style="text-align:center; padding:6px;">${entryImg}</td>
-        <td style="text-align:center; padding:6px;">${exitImg}</td>
-      </tr>`;
-    }).join("");
+        <td>${esc(r.circle)}</td>
+        <td>${esc(r.whLocation)}</td>
+        <td>${esc(r.equipmentCategory)}</td>
+        <td style="mso-number-format:'\\@';">${esc(r.auctionNumber)}</td>
+        <td style="mso-number-format:'\\@';">${esc(r.lotNumber)}</td>
+        <td>${esc(r.auctionDate)}</td>
+        <td>${esc(r.tenPercentDate)}</td>
+        <td>${esc(r.ninetyPercentDate)}</td>
+        <td style="mso-number-format:'\\@';">${esc(r.doNumber)}</td>
+        <td>${esc(r.doDate)}</td>
+        <td>${esc(r.lastDateOfDo)}</td>
+        <td>${esc(r.totalDoQuantity)}</td>
+        <td>${esc(r.qtyLifted)}</td>
+        <td>${esc(r.uom)}</td>
+        <td>${esc(r.ratePerUnit)}</td>
+        <td>${esc(r.invoiceValue)}</td>
+        <td style="mso-number-format:'\\@';">${esc(r.transactionNumber)}</td>
+        <td style="mso-number-format:'\\@';">${esc(r.invoiceNo)}</td>
+        <td>${esc(r.invoiceDate)}</td>
+        <td>${esc(r.buyerName)}</td>
+        <td>${esc(r.vehicleNumber)}</td>
+      </tr>`).join("");
 
     const html = `
 <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
   <head>
     <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
     <style>
-      body { font-family: 'Segoe UI', Calibri, Arial, sans-serif; font-size: 10pt; }
+      body { font-family: Calibri, Arial, sans-serif; font-size: 10pt; }
       table { border-collapse: collapse; }
-      th { background-color: #059669; color: #ffffff; font-weight: bold; border: 1px solid #047857; padding: 8px 10px; font-size: 9.5pt; white-space: nowrap; text-align: left; }
-      td { border: 1px solid #cbd5e1; padding: 6px 10px; font-size: 9.5pt; vertical-align: middle; }
-      tr:nth-child(even) { background-color: #f8fafc; }
-      .app-title-banner { background-color: #064e3b; color: #ffffff; font-size: 14pt; font-weight: bold; padding: 12px; }
+      th { color: #ffffff; font-weight: bold; border: 1px solid #0f172a; padding: 8px 10px; font-size: 10pt; white-space: nowrap; text-align: center; }
+      th.hdr-green { background-color: #009a44; }
+      th.hdr-navy { background-color: #0b2d5b; }
+      td { border: 1px solid #cbd5e1; padding: 6px 10px; font-size: 10pt; vertical-align: middle; white-space: nowrap; }
     </style>
   </head>
   <body>
     <table>
-      <tr>
-        <th colspan="28" class="app-title-banner">
-          INDUS TOWERS SCRAP LIFTING • MASTER ALL DISPATCHES SPREADSHEET
-        </th>
-      </tr>
       <thead>
         <tr>
-          <th>ID</th>
-          <th>Gate-Pass ID</th>
-          <th>Date & Time</th>
-          <th>Email</th>
-          <th>Auditor Name</th>
-          <th>Auditor Info</th>
-          <th>Warehouse / Yard</th>
-          <th>Asset / Scrap Category</th>
-          <th>Lot No</th>
-          <th>Auction No</th>
-          <th>DO Status</th>
-          <th>DO Number</th>
-          <th>DO Date</th>
-          <th>Total DO Qty</th>
-          <th>DO Value</th>
-          <th>Current Lifted Qty</th>
-          <th>Total Value</th>
-          <th>Vendor Name (Buyer)</th>
-          <th>Vehicle No</th>
-          <th>Driver Info</th>
-          <th>Weighbridge Slip No</th>
-          <th>Gross (MT)</th>
-          <th>Tare (MT)</th>
-          <th>Net Scrap (MT)</th>
-          <th>Verified Live GPS</th>
-          <th>Review Status</th>
-          <th>Entry Punch Live Selfie</th>
-          <th>Exit Gate-Out Live Selfie</th>
+          <th class="hdr-green">Circle</th>
+          <th class="hdr-green">WH Location</th>
+          <th class="hdr-green">Equipment Category</th>
+          <th class="hdr-green">Auction Number</th>
+          <th class="hdr-green">Lot Number</th>
+          <th class="hdr-green">Auction Date</th>
+          <th class="hdr-green">10% Payment date</th>
+          <th class="hdr-green">90% Payment date</th>
+          <th class="hdr-green">DO Number</th>
+          <th class="hdr-green">DO Date</th>
+          <th class="hdr-green">Last date of DO</th>
+          <th class="hdr-green">Total DO Quantity</th>
+          <th class="hdr-green">Qty Lifted</th>
+          <th class="hdr-green">UOM</th>
+          <th class="hdr-navy">Rate/unit (INR)</th>
+          <th class="hdr-navy">Invoice Value (excluding tax)</th>
+          <th class="hdr-navy">Transaction number</th>
+          <th class="hdr-navy">Invoice No</th>
+          <th class="hdr-navy">Invoice date</th>
+          <th class="hdr-navy">Buyer Name</th>
+          <th class="hdr-navy">Vehicle Number</th>
         </tr>
       </thead>
       <tbody>
@@ -592,12 +462,31 @@ export default function IndusAdminPortal({ currentUser, onLogout, onSwitchToAudi
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `Indus_Reports_All_Audits_${new Date().toISOString().split("T")[0]}.xls`;
+    link.download = filename;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
-    showToast("success", `Exported ${auditsList.length} audits to Microsoft Forms Excel Sheet (.xls)`);
+  };
+
+  // Export Single Audit with all 21 separated columns
+  const handleExportSingleAuditExcel = (audit) => {
+    if (!audit) return;
+    const rows = buildIndusExportRows([audit]);
+    const passNo = `IND-${audit.id}`;
+    renderIndusSeparatedExcel(rows, `Indus_Scrap_Report_${passNo}.xls`);
+    showToast("success", `Downloaded Gate-Pass #${passNo} (${rows.length} row${rows.length > 1 ? "s" : ""})`);
+  };
+
+  // Export All Audits to Master Excel with all 21 separated columns
+  const handleExportAllAuditsExcel = (auditsList) => {
+    if (!auditsList || auditsList.length === 0) {
+      showToast("error", "No scrap audits available to export");
+      return;
+    }
+    const rows = buildIndusExportRows(auditsList);
+    renderIndusSeparatedExcel(rows, `Indus_Scrap_Master_${new Date().toISOString().split("T")[0]}.xls`);
+    showToast("success", `Exported ${rows.length} separated rows from ${auditsList.length} audits`);
   };
 
   return (
@@ -1415,7 +1304,7 @@ export default function IndusAdminPortal({ currentUser, onLogout, onSwitchToAudi
           ========================================================= */}
           {activeTab === "attendance" && (
             <div className="admin-attendance-view">
-              <div className="admin-view-header-strip">
+              <div className="admin-view-header-strip" style={{ flexWrap: "wrap", gap: "10px" }}>
                 <button
                   type="button"
                   className="btn-back-breadcrumb"
@@ -1430,10 +1319,244 @@ export default function IndusAdminPortal({ currentUser, onLogout, onSwitchToAudi
                 </button>
                 <div className="view-header-badge">
                   <Clock size={15} />
-                  <span>Shift Attendance & GPS Geofence Records</span>
+                  <span>Auditor Man-Days & Shift Attendance</span>
+                </div>
+
+                <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                  <button
+                    type="button"
+                    onClick={() => setAttendanceSubTab("mandays")}
+                    style={{
+                      padding: "6px 14px",
+                      borderRadius: "8px",
+                      fontSize: "12px",
+                      fontWeight: 700,
+                      border: attendanceSubTab === "mandays" ? "1.5px solid #10b981" : "1px solid #1a2c20",
+                      background: attendanceSubTab === "mandays" ? "rgba(16, 185, 129, 0.2)" : "#0b140e",
+                      color: attendanceSubTab === "mandays" ? "#34d399" : "#94a3b8",
+                      cursor: "pointer"
+                    }}
+                  >
+                    📊 Man-Days Summary
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAttendanceSubTab("logs")}
+                    style={{
+                      padding: "6px 14px",
+                      borderRadius: "8px",
+                      fontSize: "12px",
+                      fontWeight: 700,
+                      border: attendanceSubTab === "logs" ? "1.5px solid #10b981" : "1px solid #1a2c20",
+                      background: attendanceSubTab === "logs" ? "rgba(16, 185, 129, 0.2)" : "#0b140e",
+                      color: attendanceSubTab === "logs" ? "#34d399" : "#94a3b8",
+                      cursor: "pointer"
+                    }}
+                  >
+                    🕒 Raw Punch Logs ({attendanceLogs.length})
+                  </button>
                 </div>
               </div>
 
+              {attendanceSubTab === "mandays" && (
+                <div style={{ display: "flex", flexDirection: "column", gap: "16px", marginBottom: "18px" }}>
+                  {/* Month Filter & CSV Export */}
+                  <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "12px", background: "#0b140e", border: "1px solid #1a2c20", borderRadius: "12px", padding: "12px 16px" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+                      <span style={{ fontSize: "12px", fontWeight: 700, color: "#94a3b8" }}>Filter Month:</span>
+                      <button
+                        type="button"
+                        onClick={() => setManDaysMonth("ALL")}
+                        style={{
+                          padding: "5px 12px",
+                          borderRadius: "6px",
+                          fontSize: "11.5px",
+                          fontWeight: 700,
+                          border: manDaysMonth === "ALL" ? "1px solid #10b981" : "1px solid #1e293b",
+                          background: manDaysMonth === "ALL" ? "#059669" : "#0f172a",
+                          color: "#ffffff",
+                          cursor: "pointer"
+                        }}
+                      >
+                        All Time
+                      </button>
+                      <input
+                        type="month"
+                        value={manDaysMonth === "ALL" ? "" : manDaysMonth}
+                        onChange={(e) => setManDaysMonth(e.target.value || "ALL")}
+                        style={{
+                          background: "#0f172a",
+                          border: "1px solid #1e293b",
+                          color: "#e2e8f0",
+                          borderRadius: "6px",
+                          padding: "4px 10px",
+                          fontSize: "12px"
+                        }}
+                      />
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const headers = ["Auditor Name", "Employee Code", "State", "Days Attended", "Man-Days", "Full Days", "Half Days", "Total Hours", "Audits Done", "Last Active"];
+                        const rows = manDaysSummary.map(m => [
+                          `"${(m.full_name || "").replace(/"/g, '""')}"`,
+                          m.employee_code,
+                          `"${(m.assigned_state || "").replace(/"/g, '""')}"`,
+                          m.days_attended,
+                          m.man_days,
+                          m.full_days,
+                          m.half_days,
+                          m.total_hours,
+                          m.total_audits,
+                          m.last_active_date || "N/A"
+                        ].join(","));
+                        const csv = [headers.join(","), ...rows].join("\n");
+                        const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement("a");
+                        a.href = url;
+                        a.download = `Auditor_ManDays_${manDaysMonth}.csv`;
+                        a.click();
+                        URL.revokeObjectURL(url);
+                      }}
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "6px",
+                        padding: "7px 14px",
+                        borderRadius: "8px",
+                        background: "#059669",
+                        color: "#ffffff",
+                        fontSize: "12px",
+                        fontWeight: 700,
+                        border: "none",
+                        cursor: "pointer"
+                      }}
+                    >
+                      <Download size={14} />
+                      <span>Export Man-Days CSV</span>
+                    </button>
+                  </div>
+
+                  {/* KPI Cards */}
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "12px" }}>
+                    <div style={{ background: "#0b140e", border: "1px solid #1a2c20", borderRadius: "12px", padding: "14px" }}>
+                      <div style={{ fontSize: "11px", color: "#94a3b8", fontWeight: 700, textTransform: "uppercase" }}>Total Auditors</div>
+                      <div style={{ fontSize: "24px", fontWeight: 900, color: "#ffffff", marginTop: "4px" }}>{manDaysSummary.length}</div>
+                    </div>
+                    <div style={{ background: "#0b140e", border: "1px solid #1a2c20", borderRadius: "12px", padding: "14px" }}>
+                      <div style={{ fontSize: "11px", color: "#34d399", fontWeight: 700, textTransform: "uppercase" }}>Total Days Attended</div>
+                      <div style={{ fontSize: "24px", fontWeight: 900, color: "#34d399", marginTop: "4px" }}>
+                        {manDaysSummary.reduce((s, m) => s + (m.days_attended || 0), 0)}
+                      </div>
+                    </div>
+                    <div style={{ background: "#0b140e", border: "1px solid #10b981", borderRadius: "12px", padding: "14px" }}>
+                      <div style={{ fontSize: "11px", color: "#10b981", fontWeight: 700, textTransform: "uppercase" }}>Total Man-Days</div>
+                      <div style={{ fontSize: "24px", fontWeight: 900, color: "#ffffff", marginTop: "4px" }}>
+                        {manDaysSummary.reduce((s, m) => s + (m.man_days || 0), 0).toFixed(1)}
+                      </div>
+                    </div>
+                    <div style={{ background: "#0b140e", border: "1px solid #1a2c20", borderRadius: "12px", padding: "14px" }}>
+                      <div style={{ fontSize: "11px", color: "#60a5fa", fontWeight: 700, textTransform: "uppercase" }}>Total Field Audits</div>
+                      <div style={{ fontSize: "24px", fontWeight: 900, color: "#60a5fa", marginTop: "4px" }}>
+                        {manDaysSummary.reduce((s, m) => s + (m.total_audits || 0), 0)}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Man-Days Summary Table */}
+                  <div className="admin-table-container">
+                    <table className="admin-table">
+                      <thead>
+                        <tr>
+                          <th>Auditor</th>
+                          <th>State</th>
+                          <th>Days Attended</th>
+                          <th>Man-Days</th>
+                          <th>Full / Half</th>
+                          <th>Shift Hours</th>
+                          <th>Audits Done</th>
+                          <th>Last Active</th>
+                          <th>Breakdown</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {manDaysSummary.length === 0 ? (
+                          <tr>
+                            <td colSpan="9" style={{ textAlign: "center", padding: "36px" }}>
+                              No auditor attendance or man-day data available for this period.
+                            </td>
+                          </tr>
+                        ) : (
+                          manDaysSummary.map((m) => (
+                            <tr key={m.employee_code}>
+                              <td>
+                                <div className="auditor-identity-cell">
+                                  <div className="auditor-avatar-table">
+                                    {m.full_name?.substring(0, 2).toUpperCase() || "AU"}
+                                  </div>
+                                  <div className="auditor-names-block">
+                                    <span className="auditor-name-main">{m.full_name}</span>
+                                    <span className="auditor-code-sub">{m.employee_code}</span>
+                                  </div>
+                                </div>
+                              </td>
+                              <td><span className="text-xs text-slate-300">{m.assigned_state || "India"}</span></td>
+                              <td>
+                                <span style={{ fontWeight: 800, fontSize: "14px", color: "#ffffff" }}>
+                                  {m.days_attended} {m.days_attended === 1 ? "Day" : "Days"}
+                                </span>
+                              </td>
+                              <td>
+                                <span style={{
+                                  padding: "4px 10px",
+                                  borderRadius: "999px",
+                                  fontSize: "12px",
+                                  fontWeight: 800,
+                                  background: m.man_days > 0 ? "rgba(16, 185, 129, 0.2)" : "rgba(148, 163, 184, 0.15)",
+                                  color: m.man_days > 0 ? "#34d399" : "#94a3b8",
+                                  border: m.man_days > 0 ? "1px solid #10b981" : "1px solid #334155"
+                                }}>
+                                  {m.man_days.toFixed(1)} Man-Days
+                                </span>
+                              </td>
+                              <td>
+                                <span className="text-xs text-slate-300">
+                                  {m.full_days} Full &bull; {m.half_days} Half
+                                </span>
+                              </td>
+                              <td><span className="text-xs font-mono text-slate-300">{m.total_hours} hrs</span></td>
+                              <td><span className="text-xs font-bold text-emerald-400">{m.total_audits}</span></td>
+                              <td><span className="text-xs text-slate-400">{m.last_active_date || "—"}</span></td>
+                              <td>
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedManDayAuditor(m)}
+                                  style={{
+                                    padding: "5px 10px",
+                                    borderRadius: "6px",
+                                    background: "#1e293b",
+                                    color: "#e2e8f0",
+                                    border: "1px solid #334155",
+                                    fontSize: "11px",
+                                    fontWeight: 700,
+                                    cursor: "pointer"
+                                  }}
+                                >
+                                  View Dates
+                                </button>
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+
+              {attendanceSubTab === "logs" && (
               <div className="admin-table-container">
                 <table className="admin-table">
                   <thead>
@@ -1528,11 +1651,85 @@ export default function IndusAdminPortal({ currentUser, onLogout, onSwitchToAudi
                   </tbody>
                 </table>
               </div>
+              )}
             </div>
           )}
 
         </div>
       </div>
+
+      {/* =========================================================
+          AUDITOR DATE-BY-DATE MAN-DAYS BREAKDOWN MODAL
+      ========================================================= */}
+      {selectedManDayAuditor && (
+        <div className="modal-backdrop" onClick={() => setSelectedManDayAuditor(null)}>
+          <div className="modal-container" onClick={(e) => e.stopPropagation()} style={{ maxWidth: "700px" }}>
+            <div className="modal-header">
+              <div>
+                <h3 style={{ margin: 0 }}>{selectedManDayAuditor.full_name} — Attendance & Man-Days</h3>
+                <span style={{ fontSize: "11.5px", color: "#94a3b8" }}>
+                  {selectedManDayAuditor.employee_code} &bull; {selectedManDayAuditor.days_attended} Days Attended &bull; {selectedManDayAuditor.man_days.toFixed(1)} Man-Days
+                </span>
+              </div>
+              <button
+                type="button"
+                className="btn-modal-close"
+                onClick={() => setSelectedManDayAuditor(null)}
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div className="modal-body" style={{ maxHeight: "65vh", overflowY: "auto", padding: "16px" }}>
+              {(!selectedManDayAuditor.daily_breakdown || selectedManDayAuditor.daily_breakdown.length === 0) ? (
+                <div style={{ textAlign: "center", padding: "30px", color: "#94a3b8", fontSize: "13px" }}>
+                  No field attendance or audit dates recorded for this auditor in the selected period.
+                </div>
+              ) : (
+                <table className="admin-table">
+                  <thead>
+                    <tr>
+                      <th>Date</th>
+                      <th>First Punch IN</th>
+                      <th>Last Punch OUT</th>
+                      <th>Hours</th>
+                      <th>Man-Day</th>
+                      <th>Location / Site</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {selectedManDayAuditor.daily_breakdown.map((d) => (
+                      <tr key={d.date}>
+                        <td style={{ fontWeight: 700, color: "#ffffff" }}>{d.date}</td>
+                        <td style={{ color: "#34d399" }}>{d.first_in}</td>
+                        <td style={{ color: "#60a5fa" }}>{d.last_out}</td>
+                        <td className="font-mono text-xs">{d.hours} hrs</td>
+                        <td>
+                          <span style={{
+                            padding: "3px 8px",
+                            borderRadius: "6px",
+                            fontSize: "11px",
+                            fontWeight: 800,
+                            background: d.man_day === 1.0 ? "rgba(16, 185, 129, 0.2)" : "rgba(245, 158, 11, 0.2)",
+                            color: d.man_day === 1.0 ? "#34d399" : "#fbbf24"
+                          }}>
+                            {d.day_type}
+                          </span>
+                        </td>
+                        <td className="text-xs text-slate-300">{d.location}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+            <div className="modal-footer" style={{ display: "flex", justifyContent: "flex-end" }}>
+              <button type="button" className="btn-modal-cancel" onClick={() => setSelectedManDayAuditor(null)}>
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* =========================================================
           REVIEW AUDIT DECISION MODAL
