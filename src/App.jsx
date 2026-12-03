@@ -423,6 +423,45 @@ function App() {
           </div>
         </div>
 
+        {/* Animated Live Operations Visual */}
+        <div className="brand-animation-stage" aria-hidden="true">
+          <div className="radar-orbit-wrap">
+            <div className="radar-ring ring-1" />
+            <div className="radar-ring ring-2" />
+            <div className="radar-ring ring-3" />
+            <div className="radar-sweep" />
+            <div className="radar-core">
+              <ShieldCheck size={24} className="text-emerald-300" />
+            </div>
+
+            <div className="orbit-badge badge-gps">
+              <span className="pulse-dot-sm" />
+              <span>GPS Verified</span>
+            </div>
+            <div className="orbit-badge badge-sync">
+              <span className="pulse-dot-sm" />
+              <span>Live Sync</span>
+            </div>
+            <div className="orbit-badge badge-audit">
+              <span className="pulse-dot-sm" />
+              <span>24/7 Telemetry</span>
+            </div>
+          </div>
+
+          <div className="telemetry-stream">
+            <div className="telemetry-bars">
+              <span />
+              <span />
+              <span />
+              <span />
+              <span />
+              <span />
+              <span />
+            </div>
+            <span className="telemetry-label">ACTIVE FIELD NETWORK • INDUS &amp; TCPL</span>
+          </div>
+        </div>
+
         {/* Shield Footer */}
         <div className="brand-shield-footer">
           <span className="shield-divider-line" />
@@ -743,7 +782,7 @@ function App() {
         </div>
       </div>
 
-        <footer className="form-footer" style={{ justifyContent: "flex-end", textAlign: "right" }}>
+        <footer className="form-footer" style={{ width: "100%", justifyContent: "flex-start", textAlign: "left", marginTop: "16px" }}>
           <span>Designed by <strong style={{ color: "#059669", fontWeight: 600 }}>Aditya Kumar</strong></span>
         </footer>
       </section>
