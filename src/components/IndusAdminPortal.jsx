@@ -953,28 +953,28 @@ export default function IndusAdminPortal({ currentUser, onLogout, onSwitchToAudi
                       </div>
 
                       {/* Scrap Metrics Banner */}
-                      <div className="audit-metrics-banner" style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "8px", margin: "12px 0", background: "#0a110c", padding: "10px", borderRadius: "8px", border: "1px solid #1a2c20" }}>
+                      <div className="audit-metrics-banner" style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: "10px", margin: "12px 0", background: "#f0fdf4", padding: "12px 14px", borderRadius: "10px", border: "1px solid #bbf7d0" }}>
                         <div>
-                          <span style={{ fontSize: "10px", color: "#64748b", textTransform: "uppercase", display: "block" }}>Asset / Category</span>
-                          <span style={{ fontSize: "12px", color: "#ffffff", fontWeight: 700 }} className="truncate block" title={audit.asset_name || audit.scrap_category}>
+                          <span style={{ fontSize: "10px", color: "#64748b", textTransform: "uppercase", fontWeight: 700, display: "block", marginBottom: "2px" }}>Asset / Category</span>
+                          <span style={{ fontSize: "12.5px", color: "#0f172a", fontWeight: 700 }} className="truncate block" title={audit.asset_name || audit.scrap_category}>
                             {audit.asset_name || audit.scrap_category || "Scrap"}
                           </span>
                         </div>
                         <div>
-                          <span style={{ fontSize: "10px", color: "#64748b", textTransform: "uppercase", display: "block" }}>Vendor (Buyer)</span>
-                          <span style={{ fontSize: "12px", color: "#34d399", fontWeight: 700 }} className="truncate block" title={audit.vendor_name}>
+                          <span style={{ fontSize: "10px", color: "#64748b", textTransform: "uppercase", fontWeight: 700, display: "block", marginBottom: "2px" }}>Vendor (Buyer)</span>
+                          <span style={{ fontSize: "12.5px", color: "#047857", fontWeight: 700 }} className="truncate block" title={audit.vendor_name}>
                             {audit.vendor_name || "N/A"}
                           </span>
                         </div>
                         <div>
-                          <span style={{ fontSize: "10px", color: "#64748b", textTransform: "uppercase", display: "block" }}>Truck / Slip</span>
-                          <span style={{ fontSize: "12px", color: "#ffffff", fontWeight: 700 }} className="truncate block">
+                          <span style={{ fontSize: "10px", color: "#64748b", textTransform: "uppercase", fontWeight: 700, display: "block", marginBottom: "2px" }}>Truck / Slip</span>
+                          <span style={{ fontSize: "12.5px", color: "#0f172a", fontWeight: 700 }} className="truncate block">
                             {audit.vehicle_number || "N/A"} • #{audit.weighbridge_slip_no || "-"}
                           </span>
                         </div>
                         <div style={{ textAlign: "right" }}>
-                          <span style={{ fontSize: "10px", color: "#10b981", textTransform: "uppercase", display: "block", fontWeight: 800 }}>Net Tonnage</span>
-                          <span style={{ fontSize: "14px", color: "#34d399", fontWeight: 900 }}>
+                          <span style={{ fontSize: "10px", color: "#059669", textTransform: "uppercase", display: "block", fontWeight: 800, marginBottom: "2px" }}>Net Tonnage</span>
+                          <span style={{ fontSize: "14px", color: "#065f46", fontWeight: 900 }}>
                             {audit.net_weight || 0} MT
                           </span>
                         </div>

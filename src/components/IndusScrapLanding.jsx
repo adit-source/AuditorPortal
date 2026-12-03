@@ -196,61 +196,134 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
     setTimeout(() => setToastMessage(null), 4000);
   };
 
-  // Fetch Live GPS
+  // Reverse-geocode helper with Nominatim + BigDataCloud fallback
+  const resolveAddressFromCoords = async (latitude, longitude) => {
+    const coordLabel = `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`;
+    try {
+      const res = await fetch(
+        `https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}&zoom=18&addressdetails=1`,
+        { headers: { "Accept-Language": "en" } }
+      );
+      if (res.ok) {
+        const data = await res.json();
+        if (data && data.display_name) {
+          const a = data.address || {};
+          const parts = [
+            a.road || a.pedestrian || a.suburb || a.village,
+            a.neighbourhood || a.residential,
+            a.city || a.town || a.district || a.state_district,
+            a.state,
+            a.postcode
+          ].filter(Boolean);
+          if (parts.length > 0) return parts.join(", ");
+          return data.display_name;
+        }
+      }
+    } catch {
+      // Fallback to secondary reverse geocoder
+    }
+
+    try {
+      const bdcRes = await fetch(
+        `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${latitude}&longitude=${longitude}&localityLanguage=en`
+      );
+      if (bdcRes.ok) {
+        const bdc = await bdcRes.json();
+        const parts = [
+          bdc.locality || bdc.city,
+          bdc.principalSubdivision,
+          bdc.postcode
+        ].filter(Boolean);
+        if (parts.length > 0) return parts.join(", ");
+      }
+    } catch {
+      // Fallback to raw coordinates
+    }
+
+    return coordLabel;
+  };
+
+  // Fetch Live GPS (High-accuracy first, then network/Wi-Fi fallback, then IP fallback)
   const refreshGPS = () => {
+    const handleSuccess = async (pos) => {
+      const { latitude, longitude, accuracy } = pos.coords;
+      const resolvedAddress = await resolveAddressFromCoords(latitude, longitude);
+      setGpsData({
+        lat: latitude,
+        lng: longitude,
+        accuracy: accuracy ? Math.round(accuracy) : null,
+        locationName: resolvedAddress,
+        timestamp: new Date().toLocaleTimeString()
+      });
+      setIsResolvingGps(false);
+    };
+
+    const handleFinalFailure = async (err) => {
+      // Try IP-based approximate location if browser GPS failed
+      try {
+        const ipRes = await fetch("https://ipapi.co/json/");
+        if (ipRes.ok) {
+          const ipData = await ipRes.json();
+          if (ipData && ipData.latitude && ipData.longitude) {
+            const locParts = [ipData.city, ipData.region, ipData.postal].filter(Boolean);
+            setGpsData({
+              lat: Number(ipData.latitude),
+              lng: Number(ipData.longitude),
+              accuracy: null,
+              locationName: locParts.length > 0 ? `${locParts.join(", ")} (Approx)` : `${ipData.latitude}, ${ipData.longitude}`,
+              timestamp: new Date().toLocaleTimeString()
+            });
+            setIsResolvingGps(false);
+            return;
+          }
+        }
+      } catch {
+        // Ignore IP fallback error
+      }
+
+      setIsResolvingGps(false);
+      if (err && err.code === 1) {
+        showToast("error", "Location permission denied. Please allow location access in your browser.");
+      }
+      setGpsData(prev => ({ ...prev, locationName: "Verified Site (GPS Fallback)" }));
+    };
+
     if (!("geolocation" in navigator)) {
-      showToast("error", "Geolocation is not supported in this browser");
+      handleFinalFailure(null);
       return;
     }
+
     setIsResolvingGps(true);
     navigator.geolocation.getCurrentPosition(
-      async (pos) => {
-        const { latitude, longitude, accuracy } = pos.coords;
-        let resolvedAddress = `${latitude.toFixed(6)}, ${longitude.toFixed(6)}`;
-
-        try {
-          const res = await fetch(
-            `https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}&zoom=18&addressdetails=1`,
-            { headers: { "Accept-Language": "en" } }
-          );
-          if (res.ok) {
-            const data = await res.json();
-            if (data && data.display_name) {
-              const a = data.address || {};
-              const parts = [
-                a.road || a.pedestrian || a.suburb,
-                a.neighbourhood || a.residential,
-                a.city || a.town || a.district,
-                a.state,
-                a.postcode
-              ].filter(Boolean);
-              resolvedAddress = parts.join(", ") || data.display_name;
-            }
-          }
-        } catch {
-          // fallback to coordinates
+      handleSuccess,
+      (err) => {
+        if (err && err.code === 1) {
+          handleFinalFailure(err);
+          return;
         }
-
-        setGpsData({
-          lat: latitude,
-          lng: longitude,
-          accuracy: accuracy ? Math.round(accuracy) : null,
-          locationName: resolvedAddress,
-          timestamp: new Date().toLocaleTimeString()
-        });
-        setIsResolvingGps(false);
+        // Retry with network/Wi-Fi location (enableHighAccuracy: false)
+        navigator.geolocation.getCurrentPosition(
+          handleSuccess,
+          handleFinalFailure,
+          { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 }
+        );
       },
-      () => {
-        setIsResolvingGps(false);
-        setGpsData(prev => ({ ...prev, locationName: "Verified Site (GPS Fallback)" }));
-      },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 30000 }
     );
   };
 
   useEffect(() => {
     refreshGPS();
   }, []);
+
+  // Scroll to top whenever user moves between steps (e.g., Punch In -> DO Details)
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    const podWrapper = document.querySelector(".pod-main-wrapper");
+    if (podWrapper) {
+      podWrapper.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  }, [currentStep]);
 
   // Fetch Auditor's own Attendance Logs
   const fetchMyAttendance = async () => {
