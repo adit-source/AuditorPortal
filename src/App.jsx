@@ -782,7 +782,7 @@ function App() {
         </div>
       </div>
 
-        <footer className="form-footer" style={{ width: "100%", justifyContent: "flex-start", textAlign: "left", marginTop: "16px" }}>
+        <footer className="form-footer" style={{ width: "100%", justifyContent: "flex-end", textAlign: "right", marginTop: "16px" }}>
           <span>Designed by <strong style={{ color: "#059669", fontWeight: 600 }}>Aditya Kumar</strong></span>
         </footer>
       </section>
