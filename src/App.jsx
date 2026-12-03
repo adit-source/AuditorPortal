@@ -423,42 +423,17 @@ function App() {
           </div>
         </div>
 
-        {/* Animated Live Operations Visual */}
+        {/* Minimal Animated Pulse Visual */}
         <div className="brand-animation-stage" aria-hidden="true">
-          <div className="radar-orbit-wrap">
-            <div className="radar-ring ring-1" />
-            <div className="radar-ring ring-2" />
-            <div className="radar-ring ring-3" />
-            <div className="radar-sweep" />
-            <div className="radar-core">
-              <ShieldCheck size={24} className="text-emerald-300" />
-            </div>
-
-            <div className="orbit-badge badge-gps">
-              <span className="pulse-dot-sm" />
-              <span>GPS Verified</span>
-            </div>
-            <div className="orbit-badge badge-sync">
-              <span className="pulse-dot-sm" />
-              <span>Live Sync</span>
-            </div>
-            <div className="orbit-badge badge-audit">
-              <span className="pulse-dot-sm" />
-              <span>24/7 Telemetry</span>
+          <div className="minimal-pulse-wrap">
+            <span className="minimal-ring ring-a" />
+            <span className="minimal-ring ring-b" />
+            <div className="minimal-core">
+              <ShieldCheck size={20} className="text-emerald-300" />
             </div>
           </div>
-
-          <div className="telemetry-stream">
-            <div className="telemetry-bars">
-              <span />
-              <span />
-              <span />
-              <span />
-              <span />
-              <span />
-              <span />
-            </div>
-            <span className="telemetry-label">ACTIVE FIELD NETWORK • INDUS &amp; TCPL</span>
+          <div className="minimal-wave-line">
+            <span className="wave-glow" />
           </div>
         </div>
 

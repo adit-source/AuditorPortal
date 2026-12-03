@@ -256,7 +256,7 @@
   color: #10b981;
 }
 
-/* Animated Live Operations Visual in Left Panel */
+/* Minimal Animated Pulse Visual in Left Panel */
 .brand-animation-stage {
   position: relative;
   z-index: 2;
@@ -264,194 +264,87 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 20px;
+  gap: 22px;
   margin: auto 0;
-  padding: 24px 16px;
-  border-radius: 20px;
-  background: rgba(16, 185, 129, 0.04);
-  border: 1px solid rgba(16, 185, 129, 0.14);
-  backdrop-filter: blur(8px);
+  padding: 16px 0;
 }
 
-.radar-orbit-wrap {
+.minimal-pulse-wrap {
   position: relative;
-  width: 210px;
-  height: 210px;
+  width: 120px;
+  height: 120px;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
-.radar-ring {
+.minimal-ring {
   position: absolute;
   border-radius: 999px;
-  border: 1px solid rgba(16, 185, 129, 0.28);
+  border: 1px solid rgba(16, 185, 129, 0.32);
 }
 
-.radar-ring.ring-1 {
-  width: 90px;
-  height: 90px;
-  animation: radarPulse 3.2s ease-out infinite;
+.minimal-ring.ring-a {
+  width: 78px;
+  height: 78px;
+  animation: radarPulse 3.4s ease-out infinite;
 }
 
-.radar-ring.ring-2 {
-  width: 145px;
-  height: 145px;
-  border-style: dashed;
-  border-color: rgba(52, 211, 153, 0.25);
-  animation: spinSlow 24s linear infinite;
+.minimal-ring.ring-b {
+  width: 118px;
+  height: 118px;
+  border-color: rgba(52, 211, 153, 0.16);
+  animation: radarPulse 3.4s ease-out infinite 1.7s;
 }
 
-.radar-ring.ring-3 {
-  width: 200px;
-  height: 200px;
-  border-color: rgba(16, 185, 129, 0.16);
-  animation: radarPulse 3.2s ease-out infinite 1.4s;
-}
-
-.radar-sweep {
-  position: absolute;
-  width: 196px;
-  height: 196px;
-  border-radius: 999px;
-  background: conic-gradient(
-    from 0deg,
-    rgba(16, 185, 129, 0.28) 0deg,
-    rgba(16, 185, 129, 0.05) 55deg,
-    transparent 90deg,
-    transparent 360deg
-  );
-  animation: spinSlow 5s linear infinite;
-}
-
-.radar-core {
+.minimal-core {
   position: relative;
-  z-index: 3;
-  width: 54px;
-  height: 54px;
-  border-radius: 16px;
+  z-index: 2;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, rgba(16, 185, 129, 0.28), rgba(5, 150, 105, 0.16));
-  border: 1px solid rgba(52, 211, 153, 0.45);
-  box-shadow: 0 0 28px rgba(16, 185, 129, 0.35);
+  background: rgba(16, 185, 129, 0.14);
+  border: 1px solid rgba(52, 211, 153, 0.35);
+  box-shadow: 0 0 24px rgba(16, 185, 129, 0.22);
   animation: floatSlow 4s ease-in-out infinite;
 }
 
-.orbit-badge {
+.minimal-wave-line {
+  position: relative;
+  width: 180px;
+  height: 2px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.14);
+  overflow: hidden;
+}
+
+.wave-glow {
   position: absolute;
-  z-index: 4;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 10px;
-  border-radius: 999px;
-  background: rgba(3, 18, 8, 0.88);
-  border: 1px solid rgba(52, 211, 153, 0.35);
-  color: #d1fae5;
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: 0.3px;
-  white-space: nowrap;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
-}
-
-.orbit-badge.badge-gps {
-  top: 10px;
-  left: -26px;
-  animation: floatSlow 4.2s ease-in-out infinite;
-}
-
-.orbit-badge.badge-sync {
-  top: 42px;
-  right: -28px;
-  animation: floatSlow 4.8s ease-in-out infinite 0.8s;
-}
-
-.orbit-badge.badge-audit {
-  bottom: 12px;
-  left: 50%;
-  transform: translateX(-50%);
-  animation: floatCenter 4.5s ease-in-out infinite 0.4s;
-}
-
-.pulse-dot-sm {
-  width: 6px;
-  height: 6px;
-  border-radius: 999px;
-  background: #34d399;
-  box-shadow: 0 0 8px #10b981;
-  animation: dotBlink 1.8s ease-in-out infinite;
-}
-
-.telemetry-stream {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 6px 14px;
-  border-radius: 999px;
-  background: rgba(2, 11, 5, 0.65);
-  border: 1px solid rgba(16, 185, 129, 0.18);
-}
-
-.telemetry-bars {
-  display: flex;
-  align-items: flex-end;
-  gap: 3px;
-  height: 14px;
-}
-
-.telemetry-bars span {
-  width: 3px;
-  border-radius: 2px;
-  background: #10b981;
-  animation: eqBar 1.2s ease-in-out infinite;
-}
-
-.telemetry-bars span:nth-child(2) { animation-delay: 0.15s; }
-.telemetry-bars span:nth-child(3) { animation-delay: 0.3s; }
-.telemetry-bars span:nth-child(4) { animation-delay: 0.45s; }
-.telemetry-bars span:nth-child(5) { animation-delay: 0.6s; }
-.telemetry-bars span:nth-child(6) { animation-delay: 0.75s; }
-.telemetry-bars span:nth-child(7) { animation-delay: 0.9s; }
-
-.telemetry-label {
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 1px;
-  color: #6ee7b7;
-}
-
-@keyframes spinSlow {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
+  top: 0;
+  left: -45%;
+  width: 45%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, #34d399, transparent);
+  animation: waveSweep 2.8s ease-in-out infinite;
 }
 
 @keyframes radarPulse {
-  0% { transform: scale(0.92); opacity: 0.85; }
-  70% { transform: scale(1.08); opacity: 0.2; }
-  100% { transform: scale(0.92); opacity: 0.85; }
+  0% { transform: scale(0.88); opacity: 0.85; }
+  75% { transform: scale(1.12); opacity: 0.12; }
+  100% { transform: scale(0.88); opacity: 0.85; }
 }
 
 @keyframes floatSlow {
   0%, 100% { transform: translateY(0px); }
-  50% { transform: translateY(-6px); }
+  50% { transform: translateY(-5px); }
 }
 
-@keyframes floatCenter {
-  0%, 100% { transform: translate(-50%, 0px); }
-  50% { transform: translate(-50%, -5px); }
-}
-
-@keyframes dotBlink {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.45; transform: scale(0.8); }
-}
-
-@keyframes eqBar {
-  0%, 100% { height: 4px; opacity: 0.55; }
-  50% { height: 14px; opacity: 1; }
+@keyframes waveSweep {
+  0% { left: -45%; }
+  100% { left: 100%; }
 }
 
 /* ---------------- Right Form Panel (Clean Mint Canvas & Floating White Card) ---------------- */
