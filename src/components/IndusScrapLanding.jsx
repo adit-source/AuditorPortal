@@ -44,6 +44,7 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
 
   // View Mode: "landing" (Punch In/Out + SOP) | "form" (4-step audit form) | "attendance" (Attendance sheet)
   const [activeView, setActiveView] = useState("landing");
+  const [selectedSopTab, setSelectedSopTab] = useState("WEIGHTED"); // "WEIGHTED" | "COUNTABLE" | "QR_CODE"
   const [myAttendanceLogs, setMyAttendanceLogs] = useState([]);
   const [attendanceLoading, setAttendanceLoading] = useState(false);
   const [punchingNow, setPunchingNow] = useState(false);
@@ -1009,112 +1010,236 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
                 </button>
               </div>
 
-              {/* 4-Card Attractive SOP Grid */}
+              {/* 1. GENERAL AUDIT PROCEDURE (APPLICABLE TO ALL AUDIT TYPES) */}
               <div
                 style={{
-                  display: "grid",
-                  gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
-                  gap: "14px"
+                  background: "#f8fafc",
+                  border: "1px solid #cbd5e1",
+                  borderRadius: "14px",
+                  padding: "16px",
+                  marginBottom: "18px"
                 }}
               >
+                <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "8px", marginBottom: "12px" }}>
+                  <span style={{ fontSize: "13px", fontWeight: "900", color: "#073322" }}>
+                    1. General Audit Procedure (Mandatory Before Starting)
+                  </span>
+                  <span
+                    style={{
+                      fontSize: "11px",
+                      fontWeight: "800",
+                      color: "#92400e",
+                      background: "#fef3c7",
+                      border: "1px solid #fcd34d",
+                      padding: "3px 10px",
+                      borderRadius: "999px"
+                    }}
+                  >
+                    ⚠ Confirm Audit Type with Coordinator After DO Review
+                  </span>
+                </div>
+
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: "12px" }}>
+                  <div style={{ background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: "10px", padding: "12px 14px" }}>
+                    <div style={{ fontSize: "12.5px", fontWeight: "800", color: "#059669", marginBottom: "6px" }}>
+                      1.1 Location Confirmation
+                    </div>
+                    <ul style={{ margin: 0, paddingLeft: "16px", fontSize: "12px", color: "#334155", lineHeight: 1.55 }}>
+                      <li>Reach the audit location on time</li>
+                      <li>Take a GPS-based selfie</li>
+                      <li>Share selfie immediately with central audit coordinator</li>
+                    </ul>
+                  </div>
+
+                  <div style={{ background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: "10px", padding: "12px 14px" }}>
+                    <div style={{ fontSize: "12.5px", fontWeight: "800", color: "#0284c7", marginBottom: "6px" }}>
+                      1.2 Delivery Order (DO) Verification
+                    </div>
+                    <ul style={{ margin: 0, paddingLeft: "16px", fontSize: "12px", color: "#334155", lineHeight: 1.55 }}>
+                      <li>Collect Delivery Order (DO) from Warehouse Manager</li>
+                      <li>Share DO with audit coordinator for review</li>
+                      <li>Begin activity only after audit type confirmation</li>
+                    </ul>
+                  </div>
+                </div>
+              </div>
+
+              {/* 2. AUDIT TYPE SOP SELECTOR TABS */}
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", marginBottom: "14px" }}>
                 {[
-                  {
-                    step: "SOP 01",
-                    title: "Site Arrival & Selfie",
-                    desc: "Lock live GPS coordinates, capture entry selfie, and verify auditor profile details.",
-                    icon: Camera,
-                    accent: "#059669",
-                    bg: "#f0fdf4",
-                    border: "#bbf7d0"
-                  },
-                  {
-                    step: "SOP 02",
-                    title: "DO & Equipment Lots",
-                    desc: "Enter Delivery Order (DO) no., auction dates, warehouse yard, and equipment lot quantities.",
-                    icon: Building,
-                    accent: "#0284c7",
-                    bg: "#f0f9ff",
-                    border: "#bae6fd"
-                  },
-                  {
-                    step: "SOP 03",
-                    title: "Weighbridge & Invoices",
-                    desc: "Log truck number, weighbridge slip, gross/tare/net tonnage, and multiple invoice rows.",
-                    icon: Truck,
-                    accent: "#7c3aed",
-                    bg: "#f5f3ff",
-                    border: "#ddd6fe"
-                  },
-                  {
-                    step: "SOP 04",
-                    title: "Exit Punch & Submit",
-                    desc: "Upload Excel sheet, capture gate-out selfie, Punch Out, and generate final Gate-Pass.",
-                    icon: ShieldCheck,
-                    accent: "#d97706",
-                    bg: "#fffbeb",
-                    border: "#fde68a"
-                  }
-                ].map((item) => {
-                  const IconComp = item.icon;
+                  { id: "WEIGHTED", label: "2. Weighted Scrap Audit SOP" },
+                  { id: "COUNTABLE", label: "3. Countable Asset Scrap SOP" },
+                  { id: "QR_CODE", label: "4. QR Code–Based Asset SOP" }
+                ].map((tab) => {
+                  const active = selectedSopTab === tab.id;
                   return (
                     <button
-                      key={item.step}
+                      key={tab.id}
                       type="button"
-                      onClick={() => {
-                        setCurrentStep(1);
-                        setActiveView("form");
-                      }}
+                      onClick={() => setSelectedSopTab(tab.id)}
                       style={{
-                        textAlign: "left",
-                        padding: "16px",
-                        borderRadius: "14px",
-                        background: item.bg,
-                        border: `1px solid ${item.border}`,
-                        cursor: "pointer",
-                        display: "flex",
-                        flexDirection: "column",
-                        gap: "10px"
+                        padding: "9px 15px",
+                        borderRadius: "10px",
+                        border: active ? "1.5px solid #059669" : "1px solid #cbd5e1",
+                        background: active ? "#073322" : "#ffffff",
+                        color: active ? "#ffffff" : "#334155",
+                        fontSize: "12.5px",
+                        fontWeight: "800",
+                        cursor: "pointer"
                       }}
                     >
-                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                        <span
-                          style={{
-                            fontSize: "10.5px",
-                            fontWeight: "900",
-                            letterSpacing: "0.7px",
-                            color: item.accent,
-                            background: "#ffffff",
-                            padding: "3px 9px",
-                            borderRadius: "999px",
-                            border: `1px solid ${item.border}`
-                          }}
-                        >
-                          {item.step}
-                        </span>
-                        <IconComp size={18} style={{ color: item.accent }} />
-                      </div>
-                      <div>
-                        <div style={{ fontSize: "14.5px", fontWeight: "800", color: "#0f172a", marginBottom: "4px" }}>
-                          {item.title}
-                        </div>
-                        <div style={{ fontSize: "12px", color: "#475569", lineHeight: 1.5 }}>
-                          {item.desc}
-                        </div>
-                      </div>
-                      <div style={{ marginTop: "auto", fontSize: "11.5px", fontWeight: "800", color: item.accent, display: "inline-flex", alignItems: "center", gap: "4px" }}>
-                        <span>Start Form</span>
-                        <ChevronRight size={13} />
-                      </div>
+                      {tab.label}
                     </button>
                   );
                 })}
               </div>
 
-              {/* Quick Compliance Footer Strip */}
+              {/* TAB CONTENT: OFFICIAL SOP STEPS */}
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))",
+                  gap: "12px"
+                }}
+              >
+                {(selectedSopTab === "WEIGHTED"
+                  ? [
+                      {
+                        code: "2.1",
+                        title: "Empty Vehicle Weighment",
+                        points: ["Accompany vehicle to 2 different weighing units", "Collect 2 empty weighment slips", "Take & share GPS selfie + slip at each unit"]
+                      },
+                      {
+                        code: "2.2",
+                        title: "Scrap Loading at Warehouse",
+                        points: ["Return to warehouse after empty weighment", "Remain present as witness during loading", "Video call coordinator at loading start"]
+                      },
+                      {
+                        code: "2.3",
+                        title: "Loaded Vehicle Weighment",
+                        points: ["Accompany loaded vehicle to 2 different weighing units", "Collect 2 loaded weighment slips", "Take & share GPS selfie + slips at each unit"]
+                      },
+                      {
+                        code: "2.4",
+                        title: "Weight Comparison & Sign",
+                        points: ["Compare both loaded slips; report higher weight", "Ensure all personnel & mandatory Auditor signatures", "Take GPS selfie during signing at 2nd unit"]
+                      },
+                      {
+                        code: "2.5",
+                        title: "Documentation & Sign-off",
+                        points: ["Share all GPS selfies & weighment slips together", "Complete invoice generation & fill sign-off sheet", "Share signed sign-off sheet before leaving"]
+                      },
+                      {
+                        code: "2.6",
+                        title: "Final Exit Confirmation",
+                        points: ["Make a live video call when vehicle exits", "Show live exit of the vehicle from warehouse"]
+                      }
+                    ]
+                  : selectedSopTab === "COUNTABLE"
+                  ? [
+                      {
+                        code: "3.1",
+                        title: "Loading Start Confirmation",
+                        points: ["As loading begins, video call the audit coordinator", "Show live loading initiation"]
+                      },
+                      {
+                        code: "3.2",
+                        title: "Asset Counting & Verification",
+                        points: ["Remain present throughout loading as witness", "Physically count each asset being loaded", "Inform coordinator of final verified asset quantity"]
+                      },
+                      {
+                        code: "3.3",
+                        title: "Invoice & Sign-off",
+                        points: ["Review invoice copy vs DO (Qty / Capacity / Value)", "Verify all match, then prepare sign-off sheet", "Obtain signatures of all required personnel"]
+                      },
+                      {
+                        code: "3.4",
+                        title: "Document Submission (PDF)",
+                        points: ["Convert Invoice & Signed Sign-off Sheet to clear PDFs", "Share both PDFs before leaving the warehouse"]
+                      },
+                      {
+                        code: "3.5",
+                        title: "Final Exit Confirmation",
+                        points: ["Make a video call when vehicle exits warehouse", "Show live exit of the vehicle"]
+                      }
+                    ]
+                  : [
+                      {
+                        code: "Step 1",
+                        title: "Loading Start Confirmation",
+                        points: ["As vehicle loading begins, make a video call", "Show live start of loading process"]
+                      },
+                      {
+                        code: "Step 2",
+                        title: "QR Asset Verification",
+                        points: ["Scan & verify QR codes of each loaded asset", "Ensure all assets match approved list & track accurately"]
+                      },
+                      {
+                        code: "Step 3",
+                        title: "Excel Sheet (Mandatory)",
+                        points: ["Prepare Excel sheet in exact format using QR data", "Share & get Excel approved BEFORE invoice generation"]
+                      },
+                      {
+                        code: "Step 4",
+                        title: "Invoice & Sign-off",
+                        points: ["After Excel approval, review invoice vs DO (Qty/Capacity/Value)", "Prepare sign-off sheet & obtain all signatures"]
+                      },
+                      {
+                        code: "Step 5",
+                        title: "PDF Document Sharing",
+                        points: ["Convert Invoice & Signed Sign-off Sheet to clear PDFs", "Share PDFs before leaving the warehouse"]
+                      },
+                      {
+                        code: "Step 6",
+                        title: "Final Exit Confirmation",
+                        points: ["Make a video call when vehicle exits warehouse", "Show live exit of the vehicle"]
+                      }
+                    ]
+                ).map((item) => (
+                  <div
+                    key={item.code}
+                    style={{
+                      padding: "14px",
+                      borderRadius: "12px",
+                      background: "#f0fdf4",
+                      border: "1px solid #bbf7d0",
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: "8px"
+                    }}
+                  >
+                    <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                      <span
+                        style={{
+                          fontSize: "10.5px",
+                          fontWeight: "900",
+                          color: "#065f46",
+                          background: "#ffffff",
+                          padding: "2px 8px",
+                          borderRadius: "999px",
+                          border: "1px solid #86efac"
+                        }}
+                      >
+                        {item.code}
+                      </span>
+                      <span style={{ fontSize: "13.5px", fontWeight: "800", color: "#0f172a" }}>
+                        {item.title}
+                      </span>
+                    </div>
+                    <ul style={{ margin: 0, paddingLeft: "16px", fontSize: "12px", color: "#334155", lineHeight: 1.5 }}>
+                      {item.points.map((pt, idx) => (
+                        <li key={idx}>{pt}</li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
+              </div>
+
+              {/* Bottom CTA Strip */}
               <div
                 style={{
                   marginTop: "18px",
-                  padding: "12px 16px",
+                  padding: "14px 18px",
                   borderRadius: "12px",
                   background: "#f8fafc",
                   border: "1px solid #e2e8f0",
@@ -1122,15 +1247,35 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
                   flexWrap: "wrap",
                   alignItems: "center",
                   justifyContent: "space-between",
-                  gap: "10px",
-                  fontSize: "12px",
-                  color: "#475569",
-                  fontWeight: "600"
+                  gap: "12px"
                 }}
               >
-                <span>✔ Live GPS &amp; Selfie Mandatory at Entry/Exit</span>
-                <span>✔ 4h+ = Half Day (0.5) • Full Shift = 1.0 Man-Day</span>
-                <span>✔ Click any SOP card or &ldquo;Open Scrap Audit Form&rdquo; to begin</span>
+                <span style={{ fontSize: "12.5px", color: "#334155", fontWeight: "600" }}>
+                  Ready after Location Check-In &amp; DO Audit Type Confirmation?
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCurrentStep(1);
+                    setActiveView("form");
+                  }}
+                  style={{
+                    padding: "10px 18px",
+                    borderRadius: "10px",
+                    border: "none",
+                    background: "#059669",
+                    color: "#ffffff",
+                    fontSize: "13px",
+                    fontWeight: "800",
+                    cursor: "pointer",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "6px"
+                  }}
+                >
+                  <span>Proceed to Scrap Audit Form</span>
+                  <ChevronRight size={15} />
+                </button>
               </div>
             </div>
           </div>
