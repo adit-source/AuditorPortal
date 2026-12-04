@@ -673,13 +673,13 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
 
         <div className="indus-topbar-right">
           <div className="indus-auditor-pill">
-            <User size={14} style={{ color: "#059669" }} />
-            <span style={{ fontSize: "12.5px", fontWeight: "700", color: "#0f172a" }}>{auditorName || "Field Auditor"}</span>
-            <span style={{ fontSize: "10.5px", color: "#64748b", fontFamily: "monospace" }}>{currentUser?.employee_code || "AUD-INDUS-201"}</span>
+            <User size={14} style={{ color: "#34d399" }} />
+            <span style={{ fontSize: "12.5px", fontWeight: "700", color: "#ffffff" }}>{auditorName || "Field Auditor"}</span>
+            <span style={{ fontSize: "10.5px", color: "#a7f3d0", fontFamily: "monospace" }}>{currentUser?.employee_code || "AUD-INDUS-201"}</span>
           </div>
 
           <div className="indus-clock-pill">
-            <Clock size={13} style={{ color: "#059669" }} />
+            <Clock size={13} style={{ color: "#34d399" }} />
             <span>{currentTime.toLocaleTimeString()}</span>
           </div>
 
@@ -699,16 +699,16 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
               gap: "6px",
               padding: "7px 13px",
               borderRadius: "9px",
-              border: activeView === "attendance" ? "1.5px solid #059669" : "1px solid #cbd5e1",
-              background: activeView === "attendance" ? "#059669" : "#ffffff",
-              color: activeView === "attendance" ? "#ffffff" : "#0f172a",
+              border: activeView === "attendance" ? "1.5px solid #34d399" : "1px solid rgba(255,255,255,0.22)",
+              background: activeView === "attendance" ? "#10b981" : "rgba(255,255,255,0.1)",
+              color: activeView === "attendance" ? "#042014" : "#ffffff",
               fontSize: "12px",
               fontWeight: "700",
               cursor: "pointer"
             }}
             title="View & Manage My Attendance"
           >
-            <Calendar size={14} />
+            <Calendar size={14} style={{ color: activeView === "attendance" ? "#042014" : "#6ee7b7" }} />
             <span>{activeView === "attendance" ? "Back to Landing" : "My Attendance"}</span>
           </button>
 
