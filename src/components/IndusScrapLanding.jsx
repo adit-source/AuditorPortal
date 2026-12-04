@@ -42,7 +42,7 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
   // Workflow steps: 1 (Auditor Details & Selfie) -> 2 (DO & Equipment) -> 3 (Invoices) -> 4 (Punch Out & Submit)
   const [currentStep, setCurrentStep] = useState(1);
 
-  // View Mode: "landing" (Punch In/Out + SOP) | "form" (4-step audit form) | "attendance" (Attendance sheet)
+  // View Mode: "landing" (Attendance + 2 Action Boxes) | "sop" (Dedicated SOP Reader) | "form" (4-step audit form) | "attendance" (Attendance sheet)
   const [activeView, setActiveView] = useState("landing");
   const [selectedSopTab, setSelectedSopTab] = useState("WEIGHTED"); // "WEIGHTED" | "COUNTABLE" | "QR_CODE"
   const [myAttendanceLogs, setMyAttendanceLogs] = useState([]);
@@ -767,112 +767,131 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
         </div>
 
         {/* ============================================================= */}
-        {/* ZOHO-STYLE FIRST-PRIORITY LIVE CHECK-IN / CHECK-OUT BAR       */}
+        {/* ZOHO-STYLE ATTRACTIVE LIVE CHECK-IN / CHECK-OUT CARD          */}
         {/* ============================================================= */}
         <div
+          className="zoho-attendance-hero-card"
           style={{
-            background: "#ffffff",
-            borderRadius: "16px",
-            border: isCheckedInToday ? "1.5px solid #6ee7b7" : "1.5px solid #fde68a",
-            boxShadow: "0 6px 20px rgba(7, 42, 27, 0.06)",
-            padding: "16px 20px",
-            marginBottom: "18px",
+            background: "linear-gradient(135deg, #062c1e 0%, #0b4430 55%, #073322 100%)",
+            borderRadius: "18px",
+            border: isCheckedInToday ? "1.5px solid #34d399" : "1.5px solid rgba(52, 211, 153, 0.35)",
+            boxShadow: "0 14px 36px rgba(4, 32, 21, 0.22)",
+            padding: "20px 22px",
+            marginBottom: "20px",
             display: "flex",
             flexWrap: "wrap",
             alignItems: "center",
             justifyContent: "space-between",
-            gap: "16px"
+            gap: "18px",
+            position: "relative",
+            overflow: "hidden",
+            color: "#ffffff"
           }}
         >
-          <div style={{ display: "flex", flexDirection: "column", gap: "6px", flex: "1 1 320px" }}>
-            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "10px" }}>
-              <span
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: "6px",
-                  padding: "4px 11px",
-                  borderRadius: "999px",
-                  fontSize: "11px",
-                  fontWeight: "800",
-                  letterSpacing: "0.4px",
-                  textTransform: "uppercase",
-                  background: isCheckedInToday ? "#d1fae5" : todayLastOut ? "#dbeafe" : "#fef3c7",
-                  color: isCheckedInToday ? "#065f46" : todayLastOut ? "#1e40af" : "#92400e"
-                }}
-              >
-                <span
-                  style={{
-                    width: "7px",
-                    height: "7px",
-                    borderRadius: "999px",
-                    background: isCheckedInToday ? "#10b981" : todayLastOut ? "#3b82f6" : "#f59e0b"
-                  }}
-                />
-                {isCheckedInToday
-                  ? "On Duty • Checked In"
-                  : todayLastOut
-                  ? "Shift Completed Today"
-                  : "Priority: Check In at Site First"}
-              </span>
+          <div className="zoho-card-shimmer" aria-hidden="true" />
 
-              <span style={{ fontFamily: "monospace", fontSize: "18px", fontWeight: "900", color: "#0f172a" }}>
-                {formatDuration(shiftElapsedSeconds)}
-              </span>
-
-              {todayFirstIn && (
-                <span style={{ fontSize: "12px", color: "#475569", fontWeight: "600" }}>
-                  In: <strong>{new Date(todayFirstIn.timestamp).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}</strong>
-                  {todayLastOut && (
-                    <>
-                      {" • "}Out: <strong>{new Date(todayLastOut.timestamp).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}</strong>
-                    </>
-                  )}
-                </span>
-              )}
+          <div style={{ display: "flex", alignItems: "center", gap: "16px", flex: "1 1 320px", position: "relative", zIndex: 2 }}>
+            {/* Animated Pulse Ring Indicator */}
+            <div className={`zoho-pulse-orb ${isCheckedInToday ? "active" : ""}`}>
+              <Clock size={22} style={{ color: isCheckedInToday ? "#34d399" : "#fcd34d" }} />
             </div>
 
-            <div style={{ display: "flex", alignItems: "center", gap: "10px", marginTop: "2px" }}>
-              <div style={{ flex: 1, maxWidth: "280px", height: "6px", borderRadius: "999px", background: "#e2e8f0", overflow: "hidden" }}>
-                <div
+            <div style={{ display: "flex", flexDirection: "column", gap: "6px", flex: 1 }}>
+              <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "10px" }}>
+                <span
                   style={{
-                    width: `${shiftProgressPct}%`,
-                    height: "100%",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "6px",
+                    padding: "4px 11px",
                     borderRadius: "999px",
-                    background: shiftProgressPct >= 50 ? "#10b981" : "#f59e0b",
-                    transition: "width 0.4s ease"
+                    fontSize: "10.5px",
+                    fontWeight: "800",
+                    letterSpacing: "0.5px",
+                    textTransform: "uppercase",
+                    background: isCheckedInToday ? "rgba(16, 185, 129, 0.22)" : todayLastOut ? "rgba(59, 130, 246, 0.22)" : "rgba(251, 191, 36, 0.2)",
+                    color: isCheckedInToday ? "#6ee7b7" : todayLastOut ? "#93c5fd" : "#fde68a",
+                    border: isCheckedInToday ? "1px solid rgba(52, 211, 153, 0.45)" : "1px solid rgba(255,255,255,0.18)"
                   }}
-                />
+                >
+                  <span
+                    className={isCheckedInToday ? "zoho-dot-live" : ""}
+                    style={{
+                      width: "7px",
+                      height: "7px",
+                      borderRadius: "999px",
+                      background: isCheckedInToday ? "#34d399" : todayLastOut ? "#60a5fa" : "#fbbf24"
+                    }}
+                  />
+                  {isCheckedInToday
+                    ? "On Duty • Checked In"
+                    : todayLastOut
+                    ? "Shift Completed Today"
+                    : "Site Arrival • Check In First"}
+                </span>
+
+                <span style={{ fontFamily: "monospace", fontSize: "22px", fontWeight: "900", color: "#ffffff", letterSpacing: "0.5px" }}>
+                  {formatDuration(shiftElapsedSeconds)}
+                </span>
               </div>
-              <span style={{ fontSize: "11px", color: "#64748b", fontWeight: "600" }}>
-                {shiftProgressPct >= 50 ? "Full Day (1.0) Eligible" : "4h = Half Day • 8h = Full Day"}
-              </span>
+
+              <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "10px", fontSize: "12px", color: "#cbd5e1" }}>
+                {todayFirstIn ? (
+                  <span>
+                    Checked In: <strong style={{ color: "#ffffff" }}>{new Date(todayFirstIn.timestamp).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}</strong>
+                    {todayLastOut && (
+                      <>
+                        {" • "}Checked Out: <strong style={{ color: "#ffffff" }}>{new Date(todayLastOut.timestamp).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}</strong>
+                      </>
+                    )}
+                  </span>
+                ) : (
+                  <span>Punch in upon reaching warehouse/site to start your shift timer.</span>
+                )}
+              </div>
+
+              <div style={{ display: "flex", alignItems: "center", gap: "10px", marginTop: "2px" }}>
+                <div style={{ flex: 1, maxWidth: "260px", height: "6px", borderRadius: "999px", background: "rgba(255,255,255,0.14)", overflow: "hidden" }}>
+                  <div
+                    style={{
+                      width: `${shiftProgressPct}%`,
+                      height: "100%",
+                      borderRadius: "999px",
+                      background: shiftProgressPct >= 50 ? "#34d399" : "#fbbf24",
+                      transition: "width 0.4s ease"
+                    }}
+                  />
+                </div>
+                <span style={{ fontSize: "11px", color: "#a7f3d0", fontWeight: "600" }}>
+                  {shiftProgressPct >= 50 ? "Full Day (1.0) Eligible" : "4h = Half Day • 8h = Full Day"}
+                </span>
+              </div>
             </div>
           </div>
 
-          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "10px" }}>
+          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "10px", position: "relative", zIndex: 2 }}>
             {!isCheckedInToday ? (
               <button
                 type="button"
                 disabled={punchingNow}
                 onClick={() => recordAttendancePunch("IN", entrySelfie || null, true)}
                 style={{
-                  padding: "10px 18px",
-                  borderRadius: "10px",
+                  padding: "11px 20px",
+                  borderRadius: "11px",
                   border: "none",
-                  background: "#059669",
-                  color: "#ffffff",
+                  background: "#10b981",
+                  color: "#042014",
                   fontSize: "13px",
-                  fontWeight: "800",
+                  fontWeight: "900",
                   cursor: "pointer",
                   display: "inline-flex",
                   alignItems: "center",
                   gap: "7px",
-                  boxShadow: "0 4px 12px rgba(5, 150, 105, 0.28)"
+                  boxShadow: "0 6px 18px rgba(16, 185, 129, 0.38)"
                 }}
               >
                 <CheckCircle2 size={16} />
-                <span>{punchingNow ? "Checking In..." : "Check In (Site Arrival)"}</span>
+                <span>{punchingNow ? "Checking In..." : "Punch IN (Site Arrival)"}</span>
               </button>
             ) : (
               <button
@@ -880,11 +899,11 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
                 disabled={punchingNow}
                 onClick={() => recordAttendancePunch("OUT", exitSelfie || null, true)}
                 style={{
-                  padding: "10px 18px",
-                  borderRadius: "10px",
-                  border: "1.5px solid #dc2626",
-                  background: "#fef2f2",
-                  color: "#b91c1c",
+                  padding: "11px 20px",
+                  borderRadius: "11px",
+                  border: "1.5px solid #fca5a5",
+                  background: "rgba(220, 38, 38, 0.9)",
+                  color: "#ffffff",
                   fontSize: "13px",
                   fontWeight: "800",
                   cursor: "pointer",
@@ -894,7 +913,7 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
                 }}
               >
                 <Clock size={16} />
-                <span>{punchingNow ? "Checking Out..." : "Check Out"}</span>
+                <span>{punchingNow ? "Checking Out..." : "Punch OUT"}</span>
               </button>
             )}
 
@@ -909,11 +928,11 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
                 }
               }}
               style={{
-                padding: "10px 14px",
-                borderRadius: "10px",
-                border: "1px solid #cbd5e1",
-                background: "#f8fafc",
-                color: "#0f172a",
+                padding: "11px 15px",
+                borderRadius: "11px",
+                border: "1px solid rgba(255,255,255,0.25)",
+                background: "rgba(255,255,255,0.1)",
+                color: "#ffffff",
                 fontSize: "12.5px",
                 fontWeight: "700",
                 cursor: "pointer",
@@ -922,95 +941,231 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
                 gap: "6px"
               }}
             >
-              <Calendar size={14} style={{ color: "#059669" }} />
+              <Calendar size={14} style={{ color: "#6ee7b7" }} />
               <span>{activeView === "attendance" ? "Back to Landing" : "Attendance Sheet"}</span>
             </button>
           </div>
         </div>
 
         {/* ============================================================= */}
-        {/* LANDING PAGE: SOP GUIDELINES + OPEN AUDIT FORM CTA            */}
+        {/* CLEAN LANDING PAGE: 2 ATTRACTIVE ACTION BOXES (SOP & FORM)    */}
         {/* ============================================================= */}
         {activeView === "landing" ? (
           <div style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
+            <div className="landing-two-box-grid">
+              {/* BOX 1: SOP READER */}
+              <button
+                type="button"
+                className="landing-action-box box-sop"
+                onClick={() => setActiveView("sop")}
+              >
+                <div className="landing-box-top">
+                  <div className="landing-box-icon sop-icon">
+                    <ShieldCheck size={26} />
+                  </div>
+                  <span className="landing-box-badge sop-badge">STEP 1 • READ FIRST</span>
+                </div>
+                <div className="landing-box-body">
+                  <h3>Standard Operating Procedure (SOP)</h3>
+                  <p>
+                    Read complete visual guidelines for Weighted, Countable &amp; QR Code–Based Scrap Audits before starting.
+                  </p>
+                </div>
+                <div className="landing-box-highlights">
+                  <span>• GPS Selfie &amp; DO Check</span>
+                  <span>• Weighbridge &amp; Video Call</span>
+                  <span>• Visual Flow Diagrams</span>
+                </div>
+                <div className="landing-box-cta sop-cta">
+                  <span>Open SOP Guide with Visuals</span>
+                  <ChevronRight size={17} />
+                </div>
+              </button>
+
+              {/* BOX 2: AUDIT FORM */}
+              <button
+                type="button"
+                className="landing-action-box box-form"
+                onClick={() => {
+                  setCurrentStep(1);
+                  setActiveView("form");
+                }}
+              >
+                <div className="landing-box-top">
+                  <div className="landing-box-icon form-icon">
+                    <FileText size={26} />
+                  </div>
+                  <span className="landing-box-badge form-badge">STEP 2 • FILL AUDIT</span>
+                </div>
+                <div className="landing-box-body">
+                  <h3>Scrap Lifting Audit Form</h3>
+                  <p>
+                    Fill Auditor Profile, Delivery Order (DO), Equipment Lots, Weighbridge Tonnage, Invoices &amp; Gate-Out Selfie.
+                  </p>
+                </div>
+                <div className="landing-box-highlights">
+                  <span>• 4-Step Guided Form</span>
+                  <span>• Multi-Invoice Ledger</span>
+                  <span>• Instant Gate-Pass</span>
+                </div>
+                <div className="landing-box-cta form-cta">
+                  <span>Open Audit Form</span>
+                  <ChevronRight size={17} />
+                </div>
+              </button>
+            </div>
+          </div>
+        ) : activeView === "sop" ? (
+          /* ============================================================= */
+          /* DEDICATED SOP READER PAGE WITH VISUAL DIAGRAMS                */
+          /* ============================================================= */
+          <div style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "10px" }}>
+              <button
+                type="button"
+                onClick={() => setActiveView("landing")}
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "6px",
+                  padding: "8px 15px",
+                  borderRadius: "999px",
+                  border: "1px solid #b8dcbe",
+                  background: "#ffffff",
+                  color: "#064e3b",
+                  fontSize: "12.5px",
+                  fontWeight: "800",
+                  cursor: "pointer"
+                }}
+              >
+                <span>&larr; Back to Landing</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setCurrentStep(1);
+                  setActiveView("form");
+                }}
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "6px",
+                  padding: "9px 18px",
+                  borderRadius: "10px",
+                  border: "none",
+                  background: "#059669",
+                  color: "#ffffff",
+                  fontSize: "12.5px",
+                  fontWeight: "800",
+                  cursor: "pointer",
+                  boxShadow: "0 4px 12px rgba(5, 150, 105, 0.25)"
+                }}
+              >
+                <FileText size={15} />
+                <span>Proceed to Fill Audit Form</span>
+                <ChevronRight size={15} />
+              </button>
+            </div>
+
             <div
               style={{
                 background: "#ffffff",
                 borderRadius: "18px",
                 border: "1px solid #b8dcbe",
                 boxShadow: "0 10px 28px rgba(7, 42, 27, 0.06)",
-                padding: "24px"
+                padding: "22px"
               }}
             >
-              <div
-                style={{
-                  display: "flex",
-                  flexWrap: "wrap",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: "16px",
-                  paddingBottom: "18px",
-                  borderBottom: "1px solid #e2efe5",
-                  marginBottom: "20px"
-                }}
-              >
-                <div>
-                  <div
-                    style={{
-                      display: "inline-flex",
-                      alignItems: "center",
-                      gap: "6px",
-                      padding: "4px 10px",
-                      borderRadius: "999px",
-                      background: "#ecfdf5",
-                      border: "1px solid #a7f3d0",
-                      color: "#047857",
-                      fontSize: "11px",
-                      fontWeight: "800",
-                      textTransform: "uppercase",
-                      letterSpacing: "0.6px",
-                      marginBottom: "8px"
-                    }}
-                  >
-                    <ShieldCheck size={13} />
-                    <span>Standard Operating Procedure (SOP)</span>
-                  </div>
-                  <h3 style={{ margin: 0, fontSize: "20px", fontWeight: "900", color: "#073322" }}>
-                    Indus Scrap Lifting Audit Workflow
-                  </h3>
-                  <p style={{ margin: "4px 0 0", fontSize: "13px", color: "#475569" }}>
-                    First Check In at site above, review the 4-step SOP below, and click to open the Audit Form.
-                  </p>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCurrentStep(1);
-                    setActiveView("form");
-                  }}
+              <div style={{ marginBottom: "18px" }}>
+                <span
                   style={{
-                    padding: "12px 22px",
-                    borderRadius: "12px",
-                    border: "none",
-                    background: "linear-gradient(135deg, #059669 0%, #047857 100%)",
-                    color: "#ffffff",
-                    fontSize: "14px",
-                    fontWeight: "800",
-                    cursor: "pointer",
                     display: "inline-flex",
                     alignItems: "center",
-                    gap: "8px",
-                    boxShadow: "0 8px 20px rgba(5, 150, 105, 0.28)"
+                    gap: "6px",
+                    padding: "4px 10px",
+                    borderRadius: "999px",
+                    background: "#ecfdf5",
+                    border: "1px solid #a7f3d0",
+                    color: "#047857",
+                    fontSize: "11px",
+                    fontWeight: "800",
+                    textTransform: "uppercase",
+                    letterSpacing: "0.6px",
+                    marginBottom: "8px"
                   }}
                 >
-                  <FileText size={17} />
-                  <span>Open Scrap Audit Form</span>
-                  <ChevronRight size={17} />
-                </button>
+                  <ShieldCheck size={13} />
+                  <span>Official Field Audit SOP</span>
+                </span>
+                <h3 style={{ margin: 0, fontSize: "20px", fontWeight: "900", color: "#073322" }}>
+                  Scrap Lifting Audit Process — Visual Guide
+                </h3>
+                <p style={{ margin: "4px 0 0", fontSize: "13px", color: "#475569" }}>
+                  Purpose: Standardized monitoring and validation of scrap lifting activities at warehouse locations for transparency, accuracy &amp; compliance.
+                </p>
               </div>
 
-              {/* 1. GENERAL AUDIT PROCEDURE (APPLICABLE TO ALL AUDIT TYPES) */}
+              {/* Visual Process Flow Banner (SVG Illustration) */}
+              <div
+                style={{
+                  background: "linear-gradient(135deg, #f0fdf4 0%, #ecfeff 100%)",
+                  border: "1px solid #bbf7d0",
+                  borderRadius: "14px",
+                  padding: "16px",
+                  marginBottom: "20px",
+                  overflowX: "auto"
+                }}
+              >
+                <div style={{ fontSize: "11.5px", fontWeight: "800", color: "#065f46", textTransform: "uppercase", letterSpacing: "0.5px", marginBottom: "12px" }}>
+                  Visual Audit Lifecycle (Mandatory Sequence)
+                </div>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: "10px" }}>
+                  {[
+                    { num: "01", label: "Site Arrival", sub: "GPS Selfie + Punch In", color: "#059669" },
+                    { num: "02", label: "DO Verification", sub: "Confirm Audit Type", color: "#0284c7" },
+                    { num: "03", label: "Loading & Weight", sub: "Video Call + Slips/QR", color: "#7c3aed" },
+                    { num: "04", label: "Sign-off & PDF", sub: "Invoice + Exit Call", color: "#d97706" }
+                  ].map((v) => (
+                    <div
+                      key={v.num}
+                      style={{
+                        background: "#ffffff",
+                        border: "1px solid #d1fae5",
+                        borderRadius: "12px",
+                        padding: "12px",
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "10px"
+                      }}
+                    >
+                      <div
+                        style={{
+                          width: "34px",
+                          height: "34px",
+                          borderRadius: "10px",
+                          background: v.color,
+                          color: "#ffffff",
+                          fontWeight: "900",
+                          fontSize: "13px",
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          flexShrink: 0
+                        }}
+                      >
+                        {v.num}
+                      </div>
+                      <div>
+                        <div style={{ fontSize: "12.5px", fontWeight: "800", color: "#0f172a" }}>{v.label}</div>
+                        <div style={{ fontSize: "11px", color: "#64748b", fontWeight: "600" }}>{v.sub}</div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* 1. GENERAL AUDIT PROCEDURE */}
               <div
                 style={{
                   background: "#f8fafc",
@@ -1021,8 +1176,8 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
                 }}
               >
                 <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "8px", marginBottom: "12px" }}>
-                  <span style={{ fontSize: "13px", fontWeight: "900", color: "#073322" }}>
-                    1. General Audit Procedure (Mandatory Before Starting)
+                  <span style={{ fontSize: "13.5px", fontWeight: "900", color: "#073322" }}>
+                    1. General Audit Procedure (Applicable to All Audit Types)
                   </span>
                   <span
                     style={{
@@ -1035,7 +1190,7 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
                       borderRadius: "999px"
                     }}
                   >
-                    ⚠ Confirm Audit Type with Coordinator After DO Review
+                    ⚠ No activity before audit type confirmation
                   </span>
                 </div>
 
@@ -1235,14 +1390,12 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
                 ))}
               </div>
 
-              {/* Bottom CTA Strip */}
+              {/* Bottom Navigation Footer */}
               <div
                 style={{
-                  marginTop: "18px",
-                  padding: "14px 18px",
-                  borderRadius: "12px",
-                  background: "#f8fafc",
-                  border: "1px solid #e2e8f0",
+                  marginTop: "20px",
+                  paddingTop: "16px",
+                  borderTop: "1px solid #e2efe5",
                   display: "flex",
                   flexWrap: "wrap",
                   alignItems: "center",
@@ -1250,9 +1403,22 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
                   gap: "12px"
                 }}
               >
-                <span style={{ fontSize: "12.5px", color: "#334155", fontWeight: "600" }}>
-                  Ready after Location Check-In &amp; DO Audit Type Confirmation?
-                </span>
+                <button
+                  type="button"
+                  onClick={() => setActiveView("landing")}
+                  style={{
+                    padding: "10px 16px",
+                    borderRadius: "10px",
+                    border: "1px solid #cbd5e1",
+                    background: "#ffffff",
+                    color: "#334155",
+                    fontSize: "13px",
+                    fontWeight: "700",
+                    cursor: "pointer"
+                  }}
+                >
+                  &larr; Back to Landing
+                </button>
                 <button
                   type="button"
                   onClick={() => {
@@ -1260,7 +1426,7 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
                     setActiveView("form");
                   }}
                   style={{
-                    padding: "10px 18px",
+                    padding: "11px 20px",
                     borderRadius: "10px",
                     border: "none",
                     background: "#059669",
@@ -1273,7 +1439,7 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
                     gap: "6px"
                   }}
                 >
-                  <span>Proceed to Scrap Audit Form</span>
+                  <span>I Understand &bull; Fill Audit Form</span>
                   <ChevronRight size={15} />
                 </button>
               </div>

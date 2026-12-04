@@ -7368,3 +7368,187 @@
     justify-content: center;
   }
 }
+
+/* Zoho-Style Attendance Card & 2-Box Landing Animations */
+.zoho-pulse-orb {
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  flex-shrink: 0;
+}
+
+.zoho-pulse-orb.active {
+  background: rgba(16, 185, 129, 0.2);
+  border-color: rgba(52, 211, 153, 0.55);
+  box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.5);
+  animation: zohoOrbPulse 2.2s infinite;
+}
+
+.zoho-dot-live {
+  animation: zohoDotBlink 1.5s ease-in-out infinite;
+}
+
+.zoho-card-shimmer {
+  position: absolute;
+  top: 0;
+  left: -60%;
+  width: 45%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.06), transparent);
+  transform: skewX(-18deg);
+  animation: zohoShimmer 6s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.landing-two-box-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.landing-action-box {
+  text-align: left;
+  background: #ffffff;
+  border: 1.5px solid #cde6d3;
+  border-radius: 18px;
+  padding: 24px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  box-shadow: 0 8px 24px rgba(7, 42, 27, 0.06);
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.24s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease;
+}
+
+.landing-action-box:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 16px 36px rgba(5, 150, 105, 0.14);
+  border-color: #10b981;
+}
+
+.landing-box-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.landing-box-icon {
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.landing-box-icon.sop-icon {
+  background: #ecfdf5;
+  color: #059669;
+  border: 1px solid #a7f3d0;
+}
+
+.landing-box-icon.form-icon {
+  background: #eff6ff;
+  color: #0284c7;
+  border: 1px solid #bae6fd;
+}
+
+.landing-box-badge {
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+
+.landing-box-badge.sop-badge {
+  background: #f0fdf4;
+  color: #047857;
+  border: 1px solid #bbf7d0;
+}
+
+.landing-box-badge.form-badge {
+  background: #f0f9ff;
+  color: #0369a1;
+  border: 1px solid #bae6fd;
+}
+
+.landing-box-body h3 {
+  margin: 0 0 6px;
+  font-size: 18px;
+  font-weight: 900;
+  color: #0f172a;
+}
+
+.landing-box-body p {
+  margin: 0;
+  font-size: 13px;
+  color: #475569;
+  line-height: 1.55;
+}
+
+.landing-box-highlights {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #334155;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+}
+
+.landing-box-cta {
+  margin-top: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 11px 16px;
+  border-radius: 11px;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.landing-box-cta.sop-cta {
+  background: #073322;
+  color: #ffffff;
+}
+
+.landing-box-cta.form-cta {
+  background: #059669;
+  color: #ffffff;
+}
+
+@keyframes zohoOrbPulse {
+  0% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.45); }
+  70% { box-shadow: 0 0 0 12px rgba(52, 211, 153, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0); }
+}
+
+@keyframes zohoDotBlink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}
+
+@keyframes zohoShimmer {
+  0%, 60% { left: -60%; }
+  100% { left: 130%; }
+}
+
+@media (max-width: 768px) {
+  .landing-two-box-grid {
+    grid-template-columns: 1fr;
+  }
+  .landing-action-box {
+    padding: 18px;
+  }
+}
