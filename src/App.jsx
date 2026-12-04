@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { GoogleLogin, googleLogout } from "@react-oauth/google";
 import trcLogo from "./assets/trc-logo-dark.png";
 import TCPLAuditLanding from "./components/TCPLAuditLanding";
@@ -102,10 +102,27 @@ function App() {
 
   // Google OAuth, Profile Completion & Account Linking State
   const [googleLoading, setGoogleLoading] = useState(false);
+  const [googleBtnWidth, setGoogleBtnWidth] = useState(400);
+  const googleContainerRef = useRef(null);
   const [profileCompletion, setProfileCompletion] = useState(null);
   const [profileSubmitting, setProfileSubmitting] = useState(false);
   const [linkAccountModal, setLinkAccountModal] = useState(null);
   const [linkSubmitting, setLinkSubmitting] = useState(false);
+
+  useEffect(() => {
+    const el = googleContainerRef.current;
+    if (!el) return;
+    const updateWidth = () => {
+      const w = Math.floor(el.getBoundingClientRect().width);
+      if (w > 0) {
+        setGoogleBtnWidth(Math.min(400, Math.max(240, w)));
+      }
+    };
+    updateWidth();
+    const observer = new ResizeObserver(updateWidth);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [currentUser, page]);
 
   // Status feedback
   const [loading, setLoading] = useState(false);
@@ -691,7 +708,11 @@ function App() {
           )}
 
           {/* GENUINE GOOGLE SIGN IN / SIGN UP */}
-          <div className="google-oauth-wrapper" style={{ width: "100%", display: "flex", flexDirection: "column", alignItems: "center", gap: "8px" }}>
+          <div
+            ref={googleContainerRef}
+            className="google-oauth-wrapper"
+            style={{ width: "100%", display: "flex", flexDirection: "column", alignItems: "center", gap: "8px" }}
+          >
             {import.meta.env.VITE_GOOGLE_CLIENT_ID ? (
               <div style={{ width: "100%", display: "flex", justifyContent: "center", opacity: googleLoading ? 0.65 : 1, pointerEvents: googleLoading ? "none" : "auto" }}>
                 <GoogleLogin
@@ -701,7 +722,7 @@ function App() {
                   size="large"
                   shape="rectangular"
                   text={isLogin ? "continue_with" : "signup_with"}
-                  width="360"
+                  width={String(googleBtnWidth)}
                 />
               </div>
             ) : (
