@@ -346,6 +346,90 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
     fetchMyAttendance();
   }, [currentUser?.employee_code]);
 
+  // Zoho-style Attendance Analytics (Today's live shift timer + Monthly Daily Summary)
+  const formatDuration = (totalSecs) => {
+    const secs = Math.max(0, Math.floor(totalSecs || 0));
+    const h = String(Math.floor(secs / 3600)).padStart(2, "0");
+    const m = String(Math.floor((secs % 3600) / 60)).padStart(2, "0");
+    const s = String(secs % 60).padStart(2, "0");
+    return `${h}:${m}:${s}`;
+  };
+
+  const toLocalDateKey = (dt) => {
+    const d = new Date(dt);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  };
+
+  const todayKey = toLocalDateKey(currentTime);
+  const todayLogsAsc = [...myAttendanceLogs]
+    .filter((l) => toLocalDateKey(l.timestamp) === todayKey)
+    .sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
+
+  const todayFirstIn = todayLogsAsc.find((l) => l.punch_type === "IN") || null;
+  const todayLastPunch = todayLogsAsc.length > 0 ? todayLogsAsc[todayLogsAsc.length - 1] : null;
+  const isCheckedInToday = todayLastPunch?.punch_type === "IN";
+  const todayLastOut = !isCheckedInToday
+    ? [...todayLogsAsc].reverse().find((l) => l.punch_type === "OUT") || null
+    : null;
+
+  const shiftElapsedSeconds = todayFirstIn
+    ? isCheckedInToday
+      ? Math.max(0, Math.floor((currentTime.getTime() - new Date(todayFirstIn.timestamp).getTime()) / 1000))
+      : todayLastOut
+      ? Math.max(0, Math.floor((new Date(todayLastOut.timestamp).getTime() - new Date(todayFirstIn.timestamp).getTime()) / 1000))
+      : 0
+    : 0;
+
+  const shiftProgressPct = Math.min(100, Math.round(((shiftElapsedSeconds / 3600) / 8) * 100));
+
+  // Group logs by date for Zoho-style daily attendance table
+  const dailyAttendanceSummary = React.useMemo(() => {
+    const byDate = {};
+    for (const log of myAttendanceLogs) {
+      const key = toLocalDateKey(log.timestamp);
+      if (!byDate[key]) byDate[key] = [];
+      byDate[key].push(log);
+    }
+
+    return Object.entries(byDate)
+      .sort((a, b) => b[0].localeCompare(a[0]))
+      .map(([date, logs]) => {
+        const sorted = [...logs].sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
+        const ins = sorted.filter((l) => l.punch_type === "IN");
+        const outs = sorted.filter((l) => l.punch_type === "OUT");
+        const firstIn = ins[0] || sorted[0];
+        const lastOut = outs[outs.length - 1] || null;
+
+        let hours = 0;
+        if (firstIn && lastOut) {
+          hours = Math.max(0, (new Date(lastOut.timestamp) - new Date(firstIn.timestamp)) / 3600000);
+        } else if (firstIn && date === todayKey) {
+          hours = Math.max(0, (currentTime.getTime() - new Date(firstIn.timestamp).getTime()) / 3600000);
+        }
+
+        const isFullDay = hours >= 4 || (ins.length > 0 && outs.length > 0 && hours >= 1);
+        const manDay = isFullDay ? 1.0 : 0.5;
+        const primaryLoc = sorted.find((l) => l.location_name)?.location_name || "Verified Site";
+        const selfie = sorted.find((l) => l.selfie_data)?.selfie_data || null;
+
+        return {
+          date,
+          firstIn: firstIn ? new Date(firstIn.timestamp).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }) : "-",
+          lastOut: lastOut ? new Date(lastOut.timestamp).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }) : (date === todayKey && sorted[sorted.length - 1]?.punch_type === "IN" ? "Active" : "-"),
+          hours: hours.toFixed(1),
+          manDay,
+          dayLabel: isFullDay ? "Full Day (1.0)" : "Half Day (0.5)",
+          location: primaryLoc,
+          selfie,
+        };
+      });
+  }, [myAttendanceLogs, todayKey, currentTime]);
+
+  const currentMonthPrefix = todayKey.slice(0, 7);
+  const thisMonthSummary = dailyAttendanceSummary.filter((d) => d.date.startsWith(currentMonthPrefix));
+  const monthlyManDays = thisMonthSummary.reduce((sum, d) => sum + d.manDay, 0);
+  const monthlyHours = thisMonthSummary.reduce((sum, d) => sum + Number(d.hours || 0), 0);
+
   // Record Attendance Punch (IN / OUT) to backend
   const recordAttendancePunch = async (punchType, selfieData = null, showFeedback = false) => {
     const empCode = currentUser?.employee_code || "AUD-INDUS-201";
@@ -679,6 +763,165 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
         </div>
 
         {/* ============================================================= */}
+        {/* ZOHO-STYLE FIRST-PRIORITY LIVE CHECK-IN / CHECK-OUT BAR       */}
+        {/* ============================================================= */}
+        <div
+          style={{
+            background: "#ffffff",
+            borderRadius: "16px",
+            border: isCheckedInToday ? "1.5px solid #6ee7b7" : "1.5px solid #fde68a",
+            boxShadow: "0 6px 20px rgba(7, 42, 27, 0.06)",
+            padding: "16px 20px",
+            marginBottom: "18px",
+            display: "flex",
+            flexWrap: "wrap",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: "16px"
+          }}
+        >
+          <div style={{ display: "flex", flexDirection: "column", gap: "6px", flex: "1 1 320px" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "10px" }}>
+              <span
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "6px",
+                  padding: "4px 11px",
+                  borderRadius: "999px",
+                  fontSize: "11px",
+                  fontWeight: "800",
+                  letterSpacing: "0.4px",
+                  textTransform: "uppercase",
+                  background: isCheckedInToday ? "#d1fae5" : todayLastOut ? "#dbeafe" : "#fef3c7",
+                  color: isCheckedInToday ? "#065f46" : todayLastOut ? "#1e40af" : "#92400e"
+                }}
+              >
+                <span
+                  style={{
+                    width: "7px",
+                    height: "7px",
+                    borderRadius: "999px",
+                    background: isCheckedInToday ? "#10b981" : todayLastOut ? "#3b82f6" : "#f59e0b"
+                  }}
+                />
+                {isCheckedInToday
+                  ? "On Duty • Checked In"
+                  : todayLastOut
+                  ? "Shift Completed Today"
+                  : "Priority: Check In at Site First"}
+              </span>
+
+              <span style={{ fontFamily: "monospace", fontSize: "18px", fontWeight: "900", color: "#0f172a" }}>
+                {formatDuration(shiftElapsedSeconds)}
+              </span>
+
+              {todayFirstIn && (
+                <span style={{ fontSize: "12px", color: "#475569", fontWeight: "600" }}>
+                  In: <strong>{new Date(todayFirstIn.timestamp).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}</strong>
+                  {todayLastOut && (
+                    <>
+                      {" • "}Out: <strong>{new Date(todayLastOut.timestamp).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}</strong>
+                    </>
+                  )}
+                </span>
+              )}
+            </div>
+
+            <div style={{ display: "flex", alignItems: "center", gap: "10px", marginTop: "2px" }}>
+              <div style={{ flex: 1, maxWidth: "280px", height: "6px", borderRadius: "999px", background: "#e2e8f0", overflow: "hidden" }}>
+                <div
+                  style={{
+                    width: `${shiftProgressPct}%`,
+                    height: "100%",
+                    borderRadius: "999px",
+                    background: shiftProgressPct >= 50 ? "#10b981" : "#f59e0b",
+                    transition: "width 0.4s ease"
+                  }}
+                />
+              </div>
+              <span style={{ fontSize: "11px", color: "#64748b", fontWeight: "600" }}>
+                {shiftProgressPct >= 50 ? "Full Day (1.0) Eligible" : "4h = Half Day • 8h = Full Day"}
+              </span>
+            </div>
+          </div>
+
+          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "10px" }}>
+            {!isCheckedInToday ? (
+              <button
+                type="button"
+                disabled={punchingNow}
+                onClick={() => recordAttendancePunch("IN", entrySelfie || null, true)}
+                style={{
+                  padding: "10px 18px",
+                  borderRadius: "10px",
+                  border: "none",
+                  background: "#059669",
+                  color: "#ffffff",
+                  fontSize: "13px",
+                  fontWeight: "800",
+                  cursor: "pointer",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "7px",
+                  boxShadow: "0 4px 12px rgba(5, 150, 105, 0.28)"
+                }}
+              >
+                <CheckCircle2 size={16} />
+                <span>{punchingNow ? "Checking In..." : "Check In (Site Arrival)"}</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={punchingNow}
+                onClick={() => recordAttendancePunch("OUT", exitSelfie || null, true)}
+                style={{
+                  padding: "10px 18px",
+                  borderRadius: "10px",
+                  border: "1.5px solid #dc2626",
+                  background: "#fef2f2",
+                  color: "#b91c1c",
+                  fontSize: "13px",
+                  fontWeight: "800",
+                  cursor: "pointer",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "7px"
+                }}
+              >
+                <Clock size={16} />
+                <span>{punchingNow ? "Checking Out..." : "Check Out"}</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                const next = !showAttendance;
+                setShowAttendance(next);
+                if (next) fetchMyAttendance();
+              }}
+              style={{
+                padding: "10px 14px",
+                borderRadius: "10px",
+                border: "1px solid #cbd5e1",
+                background: "#f8fafc",
+                color: "#0f172a",
+                fontSize: "12.5px",
+                fontWeight: "700",
+                cursor: "pointer",
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "6px"
+              }}
+            >
+              <Calendar size={14} style={{ color: "#059669" }} />
+              <span>{showAttendance ? "Back to Audit Form" : "Attendance Sheet"}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* ============================================================= */}
         {/* AUDITOR SELF-SERVICE ATTENDANCE PANEL                         */}
         {/* ============================================================= */}
         {showAttendance ? (
@@ -772,28 +1015,74 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
               {/* SUMMARY CARDS */}
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: "12px", marginBottom: "20px" }}>
                 <div style={{ background: "#f0fdf4", border: "1px solid #bbf7d0", borderRadius: "12px", padding: "14px" }}>
-                  <div style={{ fontSize: "11px", fontWeight: "700", color: "#15803d", textTransform: "uppercase" }}>Total Punches</div>
-                  <div style={{ fontSize: "24px", fontWeight: "900", color: "#0f172a", marginTop: "4px" }}>{myAttendanceLogs.length}</div>
+                  <div style={{ fontSize: "11px", fontWeight: "700", color: "#15803d", textTransform: "uppercase" }}>Days Attended (Month)</div>
+                  <div style={{ fontSize: "24px", fontWeight: "900", color: "#0f172a", marginTop: "4px" }}>{thisMonthSummary.length}</div>
                 </div>
                 <div style={{ background: "#ecfeff", border: "1px solid #a5f3fc", borderRadius: "12px", padding: "14px" }}>
-                  <div style={{ fontSize: "11px", fontWeight: "700", color: "#0e7490", textTransform: "uppercase" }}>Punch INs</div>
+                  <div style={{ fontSize: "11px", fontWeight: "700", color: "#0e7490", textTransform: "uppercase" }}>Man-Days Earned</div>
                   <div style={{ fontSize: "24px", fontWeight: "900", color: "#0f172a", marginTop: "4px" }}>
-                    {myAttendanceLogs.filter(l => l.punch_type === "IN").length}
+                    {monthlyManDays.toFixed(1)}
                   </div>
                 </div>
-                <div style={{ background: "#fef2f2", border: "1px solid #fecaca", borderRadius: "12px", padding: "14px" }}>
-                  <div style={{ fontSize: "11px", fontWeight: "700", color: "#b91c1c", textTransform: "uppercase" }}>Punch OUTs</div>
+                <div style={{ background: "#eff6ff", border: "1px solid #bfdbfe", borderRadius: "12px", padding: "14px" }}>
+                  <div style={{ fontSize: "11px", fontWeight: "700", color: "#1d4ed8", textTransform: "uppercase" }}>Total Shift Hours</div>
                   <div style={{ fontSize: "24px", fontWeight: "900", color: "#0f172a", marginTop: "4px" }}>
-                    {myAttendanceLogs.filter(l => l.punch_type === "OUT").length}
+                    {monthlyHours.toFixed(1)}h
                   </div>
                 </div>
                 <div style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: "12px", padding: "14px" }}>
-                  <div style={{ fontSize: "11px", fontWeight: "700", color: "#475569", textTransform: "uppercase" }}>Current Status</div>
-                  <div style={{ fontSize: "15px", fontWeight: "800", color: myAttendanceLogs[0]?.punch_type === "IN" ? "#059669" : "#334155", marginTop: "8px" }}>
-                    {myAttendanceLogs.length === 0 ? "No Punches Yet" : myAttendanceLogs[0].punch_type === "IN" ? "● On Shift (Punched IN)" : "● Punched OUT"}
+                  <div style={{ fontSize: "11px", fontWeight: "700", color: "#475569", textTransform: "uppercase" }}>Today&apos;s Status</div>
+                  <div style={{ fontSize: "14px", fontWeight: "800", color: isCheckedInToday ? "#059669" : "#334155", marginTop: "8px" }}>
+                    {isCheckedInToday ? `● Checked IN (${formatDuration(shiftElapsedSeconds)})` : todayLastOut ? "● Shift Completed" : "○ Not Checked In"}
                   </div>
                 </div>
               </div>
+
+              {/* ZOHO-STYLE DAILY ATTENDANCE SHEET */}
+              {dailyAttendanceSummary.length > 0 && (
+                <div style={{ marginBottom: "22px" }}>
+                  <h4 style={{ margin: "0 0 10px", fontSize: "13.5px", fontWeight: "800", color: "#0f172a" }}>
+                    Daily Attendance &amp; Man-Day Summary
+                  </h4>
+                  <div style={{ overflowX: "auto", border: "1px solid #e2e8f0", borderRadius: "12px" }}>
+                    <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "12.5px", textAlign: "left" }}>
+                      <thead>
+                        <tr style={{ background: "#f0fdf4", borderBottom: "1px solid #bbf7d0", color: "#065f46", textTransform: "uppercase", fontSize: "11px" }}>
+                          <th style={{ padding: "10px 12px", whiteSpace: "nowrap" }}>Date</th>
+                          <th style={{ padding: "10px 12px", whiteSpace: "nowrap" }}>First Check-In</th>
+                          <th style={{ padding: "10px 12px", whiteSpace: "nowrap" }}>Last Check-Out</th>
+                          <th style={{ padding: "10px 12px", whiteSpace: "nowrap" }}>Hours</th>
+                          <th style={{ padding: "10px 12px", whiteSpace: "nowrap" }}>Man-Day</th>
+                          <th style={{ padding: "10px 12px" }}>Site / Location</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {dailyAttendanceSummary.map((d) => (
+                          <tr key={d.date} style={{ borderBottom: "1px solid #f1f5f9" }}>
+                            <td style={{ padding: "10px 12px", fontWeight: "700", color: "#0f172a", whiteSpace: "nowrap" }}>{d.date}</td>
+                            <td style={{ padding: "10px 12px", fontWeight: "700", color: "#059669", whiteSpace: "nowrap" }}>{d.firstIn}</td>
+                            <td style={{ padding: "10px 12px", fontWeight: "700", color: "#2563eb", whiteSpace: "nowrap" }}>{d.lastOut}</td>
+                            <td style={{ padding: "10px 12px", fontWeight: "600", color: "#334155", whiteSpace: "nowrap" }}>{d.hours} hrs</td>
+                            <td style={{ padding: "10px 12px", whiteSpace: "nowrap" }}>
+                              <span style={{
+                                padding: "3px 9px",
+                                borderRadius: "999px",
+                                fontSize: "11px",
+                                fontWeight: "800",
+                                background: d.manDay === 1.0 ? "#dcfce7" : "#fef3c7",
+                                color: d.manDay === 1.0 ? "#15803d" : "#92400e"
+                              }}>
+                                {d.dayLabel}
+                              </span>
+                            </td>
+                            <td style={{ padding: "10px 12px", color: "#475569" }}>{d.location}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
 
               {/* ATTENDANCE LOG TABLE */}
               {attendanceLoading ? (

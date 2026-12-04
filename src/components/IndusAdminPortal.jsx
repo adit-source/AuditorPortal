@@ -1662,68 +1662,151 @@ export default function IndusAdminPortal({ currentUser, onLogout, onSwitchToAudi
           AUDITOR DATE-BY-DATE MAN-DAYS BREAKDOWN MODAL
       ========================================================= */}
       {selectedManDayAuditor && (
-        <div className="modal-backdrop" onClick={() => setSelectedManDayAuditor(null)}>
-          <div className="modal-container" onClick={(e) => e.stopPropagation()} style={{ maxWidth: "700px" }}>
-            <div className="modal-header">
+        <div
+          className="modal-backdrop"
+          style={{
+            position: "fixed",
+            inset: 0,
+            background: "rgba(4, 24, 15, 0.65)",
+            backdropFilter: "blur(6px)",
+            zIndex: 9999,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: "16px"
+          }}
+          onClick={() => setSelectedManDayAuditor(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: "100%",
+              maxWidth: "880px",
+              background: "#ffffff",
+              borderRadius: "16px",
+              border: "1px solid #b8dcbe",
+              boxShadow: "0 24px 60px rgba(4, 24, 15, 0.28)",
+              overflow: "hidden",
+              display: "flex",
+              flexDirection: "column"
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: "12px",
+                padding: "18px 22px",
+                background: "#073322",
+                color: "#ffffff",
+                borderBottom: "1px solid #0b4a32"
+              }}
+            >
               <div>
-                <h3 style={{ margin: 0 }}>{selectedManDayAuditor.full_name} — Attendance & Man-Days</h3>
-                <span style={{ fontSize: "11.5px", color: "#94a3b8" }}>
+                <h3 style={{ margin: 0, fontSize: "17px", fontWeight: 800, color: "#ffffff" }}>
+                  {selectedManDayAuditor.full_name} — Attendance &amp; Man-Days
+                </h3>
+                <span style={{ fontSize: "12px", color: "#a7f3d0", fontWeight: 600, display: "inline-block", marginTop: "3px" }}>
                   {selectedManDayAuditor.employee_code} &bull; {selectedManDayAuditor.days_attended} Days Attended &bull; {selectedManDayAuditor.man_days.toFixed(1)} Man-Days
                 </span>
               </div>
               <button
                 type="button"
-                className="btn-modal-close"
                 onClick={() => setSelectedManDayAuditor(null)}
+                aria-label="Close modal"
+                style={{
+                  width: "34px",
+                  height: "34px",
+                  borderRadius: "10px",
+                  border: "1px solid rgba(255,255,255,0.22)",
+                  background: "rgba(255,255,255,0.1)",
+                  color: "#ffffff",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  cursor: "pointer",
+                  flexShrink: 0
+                }}
               >
                 <X size={16} />
               </button>
             </div>
-            <div className="modal-body" style={{ maxHeight: "65vh", overflowY: "auto", padding: "16px" }}>
+
+            <div style={{ maxHeight: "65vh", overflowY: "auto", overflowX: "auto", padding: "18px 22px", background: "#f8fcf9" }}>
               {(!selectedManDayAuditor.daily_breakdown || selectedManDayAuditor.daily_breakdown.length === 0) ? (
-                <div style={{ textAlign: "center", padding: "30px", color: "#94a3b8", fontSize: "13px" }}>
+                <div style={{ textAlign: "center", padding: "36px 20px", color: "#475569", fontSize: "13.5px", fontWeight: 600 }}>
                   No field attendance or audit dates recorded for this auditor in the selected period.
                 </div>
               ) : (
-                <table className="admin-table">
-                  <thead>
-                    <tr>
-                      <th>Date</th>
-                      <th>First Punch IN</th>
-                      <th>Last Punch OUT</th>
-                      <th>Hours</th>
-                      <th>Man-Day</th>
-                      <th>Location / Site</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {selectedManDayAuditor.daily_breakdown.map((d) => (
-                      <tr key={d.date}>
-                        <td style={{ fontWeight: 700, color: "#ffffff" }}>{d.date}</td>
-                        <td style={{ color: "#34d399" }}>{d.first_in}</td>
-                        <td style={{ color: "#60a5fa" }}>{d.last_out}</td>
-                        <td className="font-mono text-xs">{d.hours} hrs</td>
-                        <td>
-                          <span style={{
-                            padding: "3px 8px",
-                            borderRadius: "6px",
-                            fontSize: "11px",
-                            fontWeight: 800,
-                            background: d.man_day === 1.0 ? "rgba(16, 185, 129, 0.2)" : "rgba(245, 158, 11, 0.2)",
-                            color: d.man_day === 1.0 ? "#34d399" : "#fbbf24"
-                          }}>
-                            {d.day_type}
-                          </span>
-                        </td>
-                        <td className="text-xs text-slate-300">{d.location}</td>
+                <div style={{ background: "#ffffff", borderRadius: "12px", border: "1px solid #cce4d2", overflowX: "auto" }}>
+                  <table style={{ width: "100%", borderCollapse: "collapse", minWidth: "660px" }}>
+                    <thead>
+                      <tr style={{ background: "#e2f2e5", borderBottom: "1px solid #cce4d2" }}>
+                        <th style={{ padding: "12px 14px", textAlign: "left", fontSize: "11px", fontWeight: 800, color: "#073322", textTransform: "uppercase", whiteSpace: "nowrap" }}>Date</th>
+                        <th style={{ padding: "12px 14px", textAlign: "left", fontSize: "11px", fontWeight: 800, color: "#073322", textTransform: "uppercase", whiteSpace: "nowrap" }}>First Punch IN</th>
+                        <th style={{ padding: "12px 14px", textAlign: "left", fontSize: "11px", fontWeight: 800, color: "#073322", textTransform: "uppercase", whiteSpace: "nowrap" }}>Last Punch OUT</th>
+                        <th style={{ padding: "12px 14px", textAlign: "left", fontSize: "11px", fontWeight: 800, color: "#073322", textTransform: "uppercase", whiteSpace: "nowrap" }}>Hours</th>
+                        <th style={{ padding: "12px 14px", textAlign: "left", fontSize: "11px", fontWeight: 800, color: "#073322", textTransform: "uppercase", whiteSpace: "nowrap" }}>Man-Day</th>
+                        <th style={{ padding: "12px 14px", textAlign: "left", fontSize: "11px", fontWeight: 800, color: "#073322", textTransform: "uppercase" }}>Location / Site</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      {selectedManDayAuditor.daily_breakdown.map((d) => (
+                        <tr key={d.date} style={{ borderBottom: "1px solid #eef6f0" }}>
+                          <td style={{ padding: "12px 14px", fontWeight: 700, fontSize: "13px", color: "#0f172a", whiteSpace: "nowrap" }}>{d.date}</td>
+                          <td style={{ padding: "12px 14px", fontWeight: 700, fontSize: "13px", color: "#059669", whiteSpace: "nowrap" }}>{d.first_in}</td>
+                          <td style={{ padding: "12px 14px", fontWeight: 700, fontSize: "13px", color: "#2563eb", whiteSpace: "nowrap" }}>{d.last_out}</td>
+                          <td style={{ padding: "12px 14px", fontSize: "13px", fontWeight: 600, color: "#334155", whiteSpace: "nowrap" }}>{d.hours} hrs</td>
+                          <td style={{ padding: "12px 14px", whiteSpace: "nowrap" }}>
+                            <span
+                              style={{
+                                display: "inline-block",
+                                padding: "4px 10px",
+                                borderRadius: "999px",
+                                fontSize: "11.5px",
+                                fontWeight: 800,
+                                whiteSpace: "nowrap",
+                                background: d.man_day === 1.0 ? "#d1fae5" : "#fef3c7",
+                                color: d.man_day === 1.0 ? "#065f46" : "#92400e",
+                                border: d.man_day === 1.0 ? "1px solid #6ee7b7" : "1px solid #fcd34d"
+                              }}
+                            >
+                              {d.day_type}
+                            </span>
+                          </td>
+                          <td style={{ padding: "12px 14px", fontSize: "12.5px", fontWeight: 500, color: "#1e293b", lineHeight: 1.4 }}>{d.location}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               )}
             </div>
-            <div className="modal-footer" style={{ display: "flex", justifyContent: "flex-end" }}>
-              <button type="button" className="btn-modal-cancel" onClick={() => setSelectedManDayAuditor(null)}>
+
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "flex-end",
+                padding: "14px 22px",
+                background: "#ffffff",
+                borderTop: "1px solid #e2efe5"
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => setSelectedManDayAuditor(null)}
+                style={{
+                  padding: "9px 20px",
+                  borderRadius: "10px",
+                  border: "none",
+                  background: "#073322",
+                  color: "#ffffff",
+                  fontSize: "13px",
+                  fontWeight: 700,
+                  cursor: "pointer"
+                }}
+              >
                 Close
               </button>
             </div>
