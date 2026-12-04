@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { GoogleLogin, googleLogout } from "@react-oauth/google";
-import trcLogo from "./assets/trc-official-logo.png";
+import trcLogo from "./assets/trc-logo-dark.png";
 import TCPLAuditLanding from "./components/TCPLAuditLanding";
 import AdminPortal from "./components/AdminPortal";
 import IndusScrapLanding from "./components/IndusScrapLanding";
