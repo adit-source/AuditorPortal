@@ -130,21 +130,25 @@ function App() {
 
   const isLogin = page === "login";
 
-  // Check backend connection on mount
+  // Check backend connection on mount (handles Render free-tier cold starts)
   useEffect(() => {
     let isMounted = true;
-    const checkApi = async () => {
+    const checkApi = async (retriesLeft = 1) => {
       try {
         const res = await fetch(`${API_BASE_URL}/health`, {
-          signal: AbortSignal.timeout(12000)
+          signal: AbortSignal.timeout(35000)
         });
         if (res.ok && isMounted) {
           setBackendStatus("online");
+        } else if (retriesLeft > 0 && isMounted) {
+          setTimeout(() => checkApi(retriesLeft - 1), 3000);
         } else if (isMounted) {
           setBackendStatus("offline");
         }
       } catch {
-        if (isMounted) {
+        if (retriesLeft > 0 && isMounted) {
+          setTimeout(() => checkApi(retriesLeft - 1), 3000);
+        } else if (isMounted) {
           setBackendStatus("offline");
         }
       }
