@@ -7254,13 +7254,117 @@
 }
 
 @media (max-width: 768px) {
+  .indus-topbar {
+    height: auto;
+    min-height: 60px;
+    padding: 10px 14px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .indus-topbar-left {
+    width: 100%;
+    gap: 10px;
+  }
+
+  .indus-title-group {
+    padding-left: 10px;
+    min-width: 0;
+  }
+
+  .indus-title-main {
+    font-size: 12px;
+  }
+
+  .indus-title-sub {
+    font-size: 9.5px;
+  }
+
+  .indus-topbar-right {
+    width: 100%;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .indus-auditor-pill {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 5px 10px;
+  }
+
+  .indus-clock-pill {
+    display: none;
+  }
+
+  .indus-main-container {
+    padding: 14px 12px 36px;
+  }
+
+  .indus-hero-banner {
+    padding: 16px;
+    gap: 12px;
+  }
+
+  .indus-hero-left h2 {
+    font-size: 16.5px;
+    line-height: 1.3;
+    flex-wrap: wrap;
+  }
+
+  .indus-hero-right {
+    width: 100%;
+  }
+
+  .indus-gps-pill {
+    width: 100%;
+    justify-content: space-between;
+    box-sizing: border-box;
+  }
+
+  .indus-gps-pill span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .indus-stepper {
     grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
   }
+
+  .indus-card {
+    padding: 18px 14px;
+    border-radius: 14px;
+  }
+
+  .indus-card-header {
+    flex-wrap: wrap;
+    gap: 10px;
+    padding-bottom: 14px;
+    margin-bottom: 18px;
+  }
+
   .indus-grid-2, .indus-grid-3, .indus-grid-4 {
     grid-template-columns: 1fr;
   }
+
   .indus-col-span-2, .indus-col-span-3 {
     grid-column: span 1;
+  }
+
+  .indus-footer-actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+    gap: 10px;
+    padding-top: 18px;
+    margin-top: 18px;
+  }
+
+  .indus-btn-primary,
+  .indus-btn-secondary {
+    width: 100%;
+    justify-content: center;
   }
 }
