@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import trcLogo from "../assets/trc-logo-dark.png";
+import { API_BASE_URL, authFetch } from "../config";
 import {
   Camera,
   CameraOff,
@@ -736,7 +737,7 @@ export default function TCPLAuditLanding({ currentUser, onLogout, isAdmin, onSwi
 
     setIsSubmitting(true);
     try {
-      const response = await fetch("https://auditorportal-backend.onrender.com/api/tcpl/start", {
+      const response = await authFetch(`${API_BASE_URL}/tcpl/start`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -784,7 +785,7 @@ export default function TCPLAuditLanding({ currentUser, onLogout, isAdmin, onSwi
 
     setIsSubmitting(true);
     try {
-      const response = await fetch("https://auditorportal-backend.onrender.com/api/tcpl/complete", {
+      const response = await authFetch(`${API_BASE_URL}/tcpl/complete`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import trcLogo from "../assets/trc-official-logo.png";
-import { API_BASE_URL } from "../config";
+import { API_BASE_URL, authFetch } from "../config";
 import {
   ShieldCheck,
   Camera,
@@ -330,7 +330,7 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
     const empCode = currentUser?.employee_code || "AUD-INDUS-201";
     setAttendanceLoading(true);
     try {
-      const res = await fetch(`${API_BASE_URL}/attendance/logs?employee_code=${encodeURIComponent(empCode)}`);
+      const res = await authFetch(`${API_BASE_URL}/attendance/logs?employee_code=${encodeURIComponent(empCode)}`);
       const data = await res.json();
       if (res.ok && data.success) {
         setMyAttendanceLogs(data.logs || []);
@@ -351,7 +351,7 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
     const empCode = currentUser?.employee_code || "AUD-INDUS-201";
     setPunchingNow(true);
     try {
-      const res = await fetch(`${API_BASE_URL}/attendance/punch`, {
+      const res = await authFetch(`${API_BASE_URL}/attendance/punch`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -525,7 +525,7 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
     };
 
     try {
-      const res = await fetch(`${API_BASE_URL}/indus/submit`, {
+      const res = await authFetch(`${API_BASE_URL}/indus/submit`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload)

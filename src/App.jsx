@@ -1,10 +1,11 @@
 import { useState, useEffect } from "react";
+import { GoogleLogin, googleLogout } from "@react-oauth/google";
 import trcLogo from "./assets/trc-logo-dark.png";
 import TCPLAuditLanding from "./components/TCPLAuditLanding";
 import AdminPortal from "./components/AdminPortal";
 import IndusScrapLanding from "./components/IndusScrapLanding";
 import IndusAdminPortal from "./components/IndusAdminPortal";
-import { API_BASE_URL } from "./config";
+import { API_BASE_URL, authFetch, setAuthToken, clearAuthToken } from "./config";
 import {
   Shield,
   ShieldCheck,
@@ -83,6 +84,7 @@ function App() {
   useEffect(() => {
     // Ensure every fresh open lands strictly on the Login page
     localStorage.removeItem("auditor_session");
+    clearAuthToken();
   }, []);
 
   const [adminAuditorMode, setAdminAuditorMode] = useState(false);
@@ -98,11 +100,12 @@ function App() {
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
 
-  // Google Auth Modal & State
-  const [showGoogleModal, setShowGoogleModal] = useState(false);
-  const [googleEmailInput, setGoogleEmailInput] = useState("");
-  const [googleNameInput, setGoogleNameInput] = useState("");
+  // Google OAuth, Profile Completion & Account Linking State
   const [googleLoading, setGoogleLoading] = useState(false);
+  const [profileCompletion, setProfileCompletion] = useState(null);
+  const [profileSubmitting, setProfileSubmitting] = useState(false);
+  const [linkAccountModal, setLinkAccountModal] = useState(null);
+  const [linkSubmitting, setLinkSubmitting] = useState(false);
 
   // Status feedback
   const [loading, setLoading] = useState(false);
@@ -152,10 +155,23 @@ function App() {
   const strength = getPasswordStrength(password);
 
   // Logout handler
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    try {
+      await authFetch(`${API_BASE_URL}/auth/logout`, { method: "POST" });
+    } catch {
+      // Ignore network errors on logout
+    }
+    try {
+      googleLogout();
+    } catch {
+      // Ignore if not signed in via Google
+    }
+    clearAuthToken();
     localStorage.removeItem("auditor_session");
     setCurrentUser(null);
     setAdminAuditorMode(false);
+    setProfileCompletion(null);
+    setLinkAccountModal(null);
     setPage("login");
     setAlertInfo({
       type: "info",
@@ -163,13 +179,13 @@ function App() {
     });
   };
 
-  // Google OAuth / Google Sign-in handler (Auditor only)
-  const handleGoogleAuth = async (emailToUse, nameToUse, stateToUse) => {
-    const finalEmail = emailToUse || googleEmailInput;
-    if (!finalEmail || !finalEmail.includes("@")) {
+  // Genuine Google OAuth ID token handler
+  const handleGoogleCredentialSuccess = async (credentialResponse) => {
+    const credential = credentialResponse?.credential;
+    if (!credential) {
       setAlertInfo({
-        type: "error",
-        message: "Please enter a valid Google email address."
+        type: "info",
+        message: "Google sign-in was cancelled or no credential was returned."
       });
       return;
     }
@@ -180,17 +196,44 @@ function App() {
       const response = await fetch(`${API_BASE_URL}/auth/google`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          email: finalEmail.trim().toLowerCase(),
-          full_name: nameToUse || googleNameInput || finalEmail.split("@")[0],
-          role: "Auditor",
-          assigned_state: stateToUse || assignedState
-        })
+        body: JSON.stringify({ credential })
       });
 
       const data = await response.json();
-      if (response.ok && data.user) {
-        setShowGoogleModal(false);
+
+      if (response.status === 409 && data.requiresAccountLink && data.linkToken) {
+        setLinkAccountModal({
+          email: data.email,
+          linkToken: data.linkToken,
+          password: "",
+          error: null
+        });
+        setAlertInfo({
+          type: "info",
+          message: data.message || "Existing account found. Please verify your password to link Google."
+        });
+        return;
+      }
+
+      if (response.ok && data.user && data.token) {
+        setAuthToken(data.token);
+
+        if (data.needsProfileCompletion) {
+          setProfileCompletion({
+            user: data.user,
+            employee_code: data.user.employee_code?.startsWith("AUD-") ? "" : (data.user.employee_code || ""),
+            phone: data.user.phone || "",
+            assigned_state: data.user.assigned_state || "Maharashtra",
+            assigned_portal: data.user.assigned_portal || "INDUS",
+            error: null
+          });
+          setAlertInfo({
+            type: "info",
+            message: data.message || "Please complete your auditor profile to continue."
+          });
+          return;
+        }
+
         setAlertInfo({
           type: "success",
           message: data.message || "Google authentication verified! Launching workspace..."
@@ -198,7 +241,7 @@ function App() {
         localStorage.setItem("auditor_session", JSON.stringify(data.user));
         setTimeout(() => {
           setCurrentUser(data.user);
-        }, 600);
+        }, 450);
       } else {
         setAlertInfo({
           type: "error",
@@ -212,6 +255,117 @@ function App() {
       });
     } finally {
       setGoogleLoading(false);
+    }
+  };
+
+  const handleGoogleError = () => {
+    setGoogleLoading(false);
+    setAlertInfo({
+      type: "error",
+      message: "Google sign-in was cancelled or blocked. Please try again."
+    });
+  };
+
+  // Profile completion submit for new Google users
+  const handleCompleteProfileSubmit = async (e) => {
+    e.preventDefault();
+    if (!profileCompletion) return;
+    if (!profileCompletion.employee_code.trim() || !profileCompletion.phone.trim()) {
+      setProfileCompletion((prev) => ({
+        ...prev,
+        error: "Employee code and phone number are required."
+      }));
+      return;
+    }
+
+    setProfileSubmitting(true);
+    setProfileCompletion((prev) => ({ ...prev, error: null }));
+    try {
+      const res = await authFetch(`${API_BASE_URL}/auth/complete-profile`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          employee_code: profileCompletion.employee_code.trim(),
+          phone: profileCompletion.phone.trim(),
+          assigned_state: profileCompletion.assigned_state,
+          assigned_portal: profileCompletion.assigned_portal
+        })
+      });
+      const data = await res.json();
+      if (res.ok && data.user && data.token) {
+        setAuthToken(data.token);
+        localStorage.setItem("auditor_session", JSON.stringify(data.user));
+        setProfileCompletion(null);
+        setAlertInfo({
+          type: "success",
+          message: data.message || "Profile completed! Launching portal..."
+        });
+        setTimeout(() => {
+          setCurrentUser(data.user);
+        }, 400);
+      } else {
+        setProfileCompletion((prev) => ({
+          ...prev,
+          error: data.message || "Failed to save profile details."
+        }));
+      }
+    } catch {
+      setProfileCompletion((prev) => ({
+        ...prev,
+        error: "Unable to reach server while saving profile."
+      }));
+    } finally {
+      setProfileSubmitting(false);
+    }
+  };
+
+  // Password verification submit to link Google to an existing email account
+  const handleLinkGoogleSubmit = async (e) => {
+    e.preventDefault();
+    if (!linkAccountModal || !linkAccountModal.password) {
+      setLinkAccountModal((prev) => ({
+        ...prev,
+        error: "Please enter your existing account password."
+      }));
+      return;
+    }
+
+    setLinkSubmitting(true);
+    setLinkAccountModal((prev) => ({ ...prev, error: null }));
+    try {
+      const res = await fetch(`${API_BASE_URL}/auth/link-google`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          linkToken: linkAccountModal.linkToken,
+          password: linkAccountModal.password
+        })
+      });
+      const data = await res.json();
+      if (res.ok && data.user && data.token) {
+        setAuthToken(data.token);
+        localStorage.setItem("auditor_session", JSON.stringify(data.user));
+        setLinkAccountModal(null);
+        setAlertInfo({
+          type: "success",
+          message: data.message || "Google account linked! Launching workspace..."
+        });
+        setTimeout(() => {
+          setCurrentUser(data.user);
+        }, 450);
+      } else {
+        setLinkAccountModal((prev) => ({
+          ...prev,
+          error: data.message || "Password verification failed."
+        }));
+      }
+    } catch {
+      setLinkAccountModal((prev) => ({
+        ...prev,
+        error: "Unable to connect to server for account linking."
+      }));
+    } finally {
+      setLinkSubmitting(false);
     }
   };
 
@@ -236,6 +390,9 @@ function App() {
         const data = await response.json();
 
         if (response.ok && data.user) {
+          if (data.token) {
+            setAuthToken(data.token);
+          }
           setAlertInfo({
             type: "success",
             message: data.message || "Signed in successfully. Launching workspace..."
@@ -533,32 +690,32 @@ function App() {
             </div>
           )}
 
-          {/* GOOGLE SIGN IN / SIGN UP BUTTON */}
-          <button
-            type="button"
-            className="btn-google-auth"
-            onClick={() => setShowGoogleModal(true)}
-          >
-            <svg className="google-icon" viewBox="0 0 24 24" width="20" height="20">
-              <path
-                fill="#4285F4"
-                d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-              />
-              <path
-                fill="#34A853"
-                d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-              />
-              <path
-                fill="#FBBC05"
-                d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
-              />
-              <path
-                fill="#EA4335"
-                d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
-              />
-            </svg>
-            <span>{isLogin ? "Continue with Google" : "Sign up with Google"}</span>
-          </button>
+          {/* GENUINE GOOGLE SIGN IN / SIGN UP */}
+          <div className="google-oauth-wrapper" style={{ width: "100%", display: "flex", flexDirection: "column", alignItems: "center", gap: "8px" }}>
+            {import.meta.env.VITE_GOOGLE_CLIENT_ID ? (
+              <div style={{ width: "100%", display: "flex", justifyContent: "center", opacity: googleLoading ? 0.65 : 1, pointerEvents: googleLoading ? "none" : "auto" }}>
+                <GoogleLogin
+                  onSuccess={handleGoogleCredentialSuccess}
+                  onError={handleGoogleError}
+                  theme="outline"
+                  size="large"
+                  shape="rectangular"
+                  text={isLogin ? "continue_with" : "signup_with"}
+                  width="360"
+                />
+              </div>
+            ) : (
+              <div className="alert-banner alert-error" style={{ width: "100%" }}>
+                <AlertTriangle size={16} />
+                <span>Google Sign-In is unavailable: VITE_GOOGLE_CLIENT_ID is not configured.</span>
+              </div>
+            )}
+            {googleLoading && (
+              <span style={{ fontSize: "12px", color: "#059669", fontWeight: 600 }}>
+                Verifying Google account securely...
+              </span>
+            )}
+          </div>
 
           {/* Simple Divider */}
           <div className="auth-divider">
@@ -766,144 +923,141 @@ function App() {
         </footer>
       </section>
 
-      {/* GOOGLE SIGN IN / SIGN UP MODAL */}
-      {showGoogleModal && (
-        <div className="modal-backdrop" onClick={() => setShowGoogleModal(false)}>
+      {/* PROFILE COMPLETION MODAL FOR NEW GOOGLE AUDITORS */}
+      {profileCompletion && (
+        <div className="modal-backdrop">
           <div className="google-modal-card" onClick={(e) => e.stopPropagation()}>
             <div className="google-modal-header">
               <div className="flex items-center gap-2">
-                <svg viewBox="0 0 24 24" width="22" height="22">
-                  <path
-                    fill="#4285F4"
-                    d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-                  />
-                  <path
-                    fill="#34A853"
-                    d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-                  />
-                  <path
-                    fill="#FBBC05"
-                    d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
-                  />
-                  <path
-                    fill="#EA4335"
-                    d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
-                  />
-                </svg>
-                <h3 className="font-bold text-white">Sign in with Google</h3>
+                <ShieldCheck size={20} className="text-emerald-400" />
+                <h3 className="font-bold text-white">Complete Auditor Profile</h3>
               </div>
               <button
                 type="button"
                 className="btn-close-modal"
-                onClick={() => setShowGoogleModal(false)}
+                onClick={handleLogout}
+                title="Cancel and sign out"
               >
                 ✕
               </button>
             </div>
 
-            <div className="google-modal-body">
+            <form onSubmit={handleCompleteProfileSubmit} className="google-modal-body">
               <p className="text-sm text-slate-300">
-                Choose an Auditor account to sign in instantly:
+                Verified Google Account: <strong className="text-emerald-300">{profileCompletion.user.email}</strong>
               </p>
 
-              {/* 1-Click Fast Presets for Field Auditors & Admin */}
-              <div className="google-accounts-list">
-                {/* 0. HQ Admin Console */}
-                <button
-                  type="button"
-                  className="google-account-item admin-item"
-                  onClick={() =>
-                    handleGoogleAuth("admin@tcpl.com", "Aditya Sharma (HQ Admin)", "HQ / All States")
-                  }
-                >
-                  <div className="google-avatar bg-emerald-700">
-                    <ShieldCheck size={18} className="text-white" />
-                  </div>
-                  <div className="google-account-details">
-                    <span className="google-name text-emerald-300 font-bold">
-                      HQ System Admin (Aditya Sharma)
-                    </span>
-                    <span className="google-email">admin@tcpl.com • Manage & Review Auditors</span>
-                  </div>
-                  <Check size={16} className="text-emerald-400 opacity-80" />
-                </button>
+              {profileCompletion.error && (
+                <div className="alert-banner alert-error">
+                  <AlertTriangle size={16} />
+                  <span>{profileCompletion.error}</span>
+                </div>
+              )}
 
-                {/* 1. Field Auditor 1 */}
-                <button
-                  type="button"
-                  className="google-account-item"
-                  onClick={() =>
-                    handleGoogleAuth("vikram.patil@tcpl.com", "Vikram Patil", "Maharashtra")
-                  }
-                >
-                  <div className="google-avatar bg-emerald-500">VP</div>
-                  <div className="google-account-details">
-                    <span className="google-name">Vikram Patil (Field Auditor)</span>
-                    <span className="google-email">vikram.patil@tcpl.com • Maharashtra Hubs</span>
-                  </div>
-                  <Check size={16} className="text-emerald-400 opacity-60" />
-                </button>
-
-                {/* 2. Field Auditor 2 */}
-                <button
-                  type="button"
-                  className="google-account-item"
-                  onClick={() =>
-                    handleGoogleAuth("aditya.sharma@tcpl.com", "Aditya Sharma", "Gujarat")
-                  }
-                >
-                  <div className="google-avatar bg-blue-500">AS</div>
-                  <div className="google-account-details">
-                    <span className="google-name">Aditya Sharma (Field Auditor)</span>
-                    <span className="google-email">aditya.sharma@tcpl.com • Gujarat Facilities</span>
-                  </div>
-                  <Check size={16} className="text-emerald-400 opacity-60" />
-                </button>
-
-                {/* 3. Field Auditor 3 */}
-                <button
-                  type="button"
-                  className="google-account-item"
-                  onClick={() =>
-                    handleGoogleAuth("rahul.verma@tcpl.com", "Rahul Verma", "Delhi NCR")
-                  }
-                >
-                  <div className="google-avatar bg-purple-600">RV</div>
-                  <div className="google-account-details">
-                    <span className="google-name">Rahul Verma (Field Auditor)</span>
-                    <span className="google-email">rahul.verma@tcpl.com • Delhi NCR Depots</span>
-                  </div>
-                  <Check size={16} className="text-emerald-400 opacity-60" />
-                </button>
-              </div>
-
-              {/* Or enter custom Google Email */}
-              <div className="custom-google-box">
-                <label className="text-xs text-slate-400 mb-1 block">Or enter your Google Email address:</label>
-                <input
-                  type="email"
-                  placeholder="yourname@gmail.com"
-                  value={googleEmailInput}
-                  onChange={(e) => setGoogleEmailInput(e.target.value)}
-                  className="tcpl-input mb-2"
-                />
+              <div className="field">
+                <label className="text-xs text-slate-300 mb-1 block">Employee Code</label>
                 <input
                   type="text"
-                  placeholder="Auditor Full Name"
-                  value={googleNameInput}
-                  onChange={(e) => setGoogleNameInput(e.target.value)}
-                  className="tcpl-input mb-3"
+                  required
+                  placeholder="e.g. AUD-INDUS-301"
+                  value={profileCompletion.employee_code}
+                  onChange={(e) => setProfileCompletion((prev) => ({ ...prev, employee_code: e.target.value }))}
+                  className="tcpl-input"
                 />
-                <button
-                  type="button"
-                  className="btn-action-glow"
-                  onClick={() => handleGoogleAuth()}
-                  disabled={googleLoading}
-                >
-                  {googleLoading ? "Connecting to Google..." : "Continue with Google Account"}
-                </button>
               </div>
+
+              <div className="field">
+                <label className="text-xs text-slate-300 mb-1 block">Phone Number</label>
+                <input
+                  type="tel"
+                  required
+                  placeholder="e.g. 9876543210"
+                  value={profileCompletion.phone}
+                  onChange={(e) => setProfileCompletion((prev) => ({ ...prev, phone: e.target.value }))}
+                  className="tcpl-input"
+                />
+              </div>
+
+              <div className="field">
+                <label className="text-xs text-slate-300 mb-1 block">Assigned Operation Project</label>
+                <select
+                  value={profileCompletion.assigned_portal}
+                  onChange={(e) => setProfileCompletion((prev) => ({ ...prev, assigned_portal: e.target.value }))}
+                  className="tcpl-input"
+                >
+                  <option value="INDUS">Indus Towers Scrap Lifting</option>
+                  <option value="TCPL">TCPL Packaging Inspection</option>
+                </select>
+              </div>
+
+              <div className="field">
+                <label className="text-xs text-slate-300 mb-1 block">Assigned Audit State</label>
+                <select
+                  value={profileCompletion.assigned_state}
+                  onChange={(e) => setProfileCompletion((prev) => ({ ...prev, assigned_state: e.target.value }))}
+                  className="tcpl-input"
+                >
+                  {INDIAN_STATES.map((st) => (
+                    <option key={st} value={st}>{st}</option>
+                  ))}
+                </select>
+              </div>
+
+              <button type="submit" className="btn-action-glow" disabled={profileSubmitting}>
+                {profileSubmitting ? "Saving Profile..." : "Save & Launch Portal"}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* SECURE ACCOUNT LINKING MODAL (EXISTING EMAIL + PASSWORD VERIFICATION) */}
+      {linkAccountModal && (
+        <div className="modal-backdrop" onClick={() => setLinkAccountModal(null)}>
+          <div className="google-modal-card" onClick={(e) => e.stopPropagation()}>
+            <div className="google-modal-header">
+              <div className="flex items-center gap-2">
+                <Lock size={20} className="text-emerald-400" />
+                <h3 className="font-bold text-white">Verify Existing Account</h3>
+              </div>
+              <button
+                type="button"
+                className="btn-close-modal"
+                onClick={() => setLinkAccountModal(null)}
+              >
+                ✕
+              </button>
             </div>
+
+            <form onSubmit={handleLinkGoogleSubmit} className="google-modal-body">
+              <p className="text-sm text-slate-300">
+                An account already exists for <strong className="text-emerald-300">{linkAccountModal.email}</strong>.
+                Enter your existing password to securely link Google Sign-In.
+              </p>
+
+              {linkAccountModal.error && (
+                <div className="alert-banner alert-error">
+                  <AlertTriangle size={16} />
+                  <span>{linkAccountModal.error}</span>
+                </div>
+              )}
+
+              <div className="field">
+                <label className="text-xs text-slate-300 mb-1 block">Existing Account Password</label>
+                <input
+                  type="password"
+                  required
+                  placeholder="Enter your existing password"
+                  value={linkAccountModal.password}
+                  onChange={(e) => setLinkAccountModal((prev) => ({ ...prev, password: e.target.value }))}
+                  className="tcpl-input"
+                />
+              </div>
+
+              <button type="submit" className="btn-action-glow" disabled={linkSubmitting}>
+                {linkSubmitting ? "Verifying & Linking..." : "Verify Password & Link Google"}
+              </button>
+            </form>
           </div>
         </div>
       )}

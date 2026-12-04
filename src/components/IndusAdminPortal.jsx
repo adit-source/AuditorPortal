@@ -2,7 +2,7 @@ import React, { useState, useEffect } from "react";
 import trcLogo from "../assets/trc-logo-dark.png";
 import PodLayout from "./PodLayout";
 import PodDashboardHeader from "./PodDashboardHeader";
-import { API_BASE_URL } from "../config";
+import { API_BASE_URL, authFetch } from "../config";
 import {
   Users,
   ShieldCheck,
@@ -154,9 +154,9 @@ export default function IndusAdminPortal({ currentUser, onLogout, onSwitchToAudi
     setLoading(true);
     try {
       const [overviewRes, auditsRes, auditorsRes] = await Promise.all([
-        fetch(`${API_BASE_URL}/indus/overview`),
-        fetch(`${API_BASE_URL}/indus/audits`),
-        fetch(`${API_BASE_URL}/indus/auditors`),
+        authFetch(`${API_BASE_URL}/indus/overview`),
+        authFetch(`${API_BASE_URL}/indus/audits`),
+        authFetch(`${API_BASE_URL}/indus/auditors`),
       ]);
 
       if (overviewRes.ok) {
@@ -185,8 +185,8 @@ export default function IndusAdminPortal({ currentUser, onLogout, onSwitchToAudi
     const fetchAttendance = async () => {
       try {
         const [attRes, mdRes] = await Promise.all([
-          fetch(`${API_BASE_URL}/admin/attendance`),
-          fetch(`${API_BASE_URL}/indus/man-days?month=${encodeURIComponent(manDaysMonth)}`),
+          authFetch(`${API_BASE_URL}/admin/attendance`),
+          authFetch(`${API_BASE_URL}/indus/man-days?month=${encodeURIComponent(manDaysMonth)}`),
         ]);
         const attData = await attRes.json();
         if (attData.success) {
@@ -207,7 +207,7 @@ export default function IndusAdminPortal({ currentUser, onLogout, onSwitchToAudi
   const handleReviewAudit = async () => {
     if (!selectedAudit) return;
     try {
-      const res = await fetch(`${API_BASE_URL}/indus/audits/${selectedAudit.id}/review`, {
+      const res = await authFetch(`${API_BASE_URL}/indus/audits/${selectedAudit.id}/review`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -237,7 +237,7 @@ export default function IndusAdminPortal({ currentUser, onLogout, onSwitchToAudi
       return;
     }
     try {
-      const res = await fetch(`${API_BASE_URL}/indus/audits/${id}`, {
+      const res = await authFetch(`${API_BASE_URL}/indus/audits/${id}`, {
         method: "DELETE",
       });
       const data = await res.json();
@@ -257,7 +257,7 @@ export default function IndusAdminPortal({ currentUser, onLogout, onSwitchToAudi
   // Update Auditor Status (Approved / Suspended)
   const handleUpdateAuditorStatus = async (auditorId, newStatus) => {
     try {
-      const res = await fetch(`${API_BASE_URL}/admin/auditors/${auditorId}/status`, {
+      const res = await authFetch(`${API_BASE_URL}/admin/auditors/${auditorId}/status`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ status: newStatus })
@@ -278,7 +278,7 @@ export default function IndusAdminPortal({ currentUser, onLogout, onSwitchToAudi
   const handleDeleteAuditor = async (auditorId, auditorName) => {
     if (!window.confirm(`Are you sure you want to delete auditor "${auditorName}"?`)) return;
     try {
-      const res = await fetch(`${API_BASE_URL}/admin/auditors/${auditorId}`, {
+      const res = await authFetch(`${API_BASE_URL}/admin/auditors/${auditorId}`, {
         method: "DELETE"
       });
       const data = await res.json();
