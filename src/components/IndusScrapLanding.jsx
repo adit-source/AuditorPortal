@@ -42,8 +42,8 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
   // Workflow steps: 1 (Auditor Details & Selfie) -> 2 (DO & Equipment) -> 3 (Invoices) -> 4 (Punch Out & Submit)
   const [currentStep, setCurrentStep] = useState(1);
 
-  // Auditor Attendance Panel State
-  const [showAttendance, setShowAttendance] = useState(false);
+  // View Mode: "landing" (Punch In/Out + SOP) | "form" (4-step audit form) | "attendance" (Attendance sheet)
+  const [activeView, setActiveView] = useState("landing");
   const [myAttendanceLogs, setMyAttendanceLogs] = useState([]);
   const [attendanceLoading, setAttendanceLoading] = useState(false);
   const [punchingNow, setPunchingNow] = useState(false);
@@ -316,14 +316,14 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
     refreshGPS();
   }, []);
 
-  // Scroll to top whenever user moves between steps (e.g., Punch In -> DO Details)
+  // Scroll to top whenever user moves between steps or views
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "smooth" });
     const podWrapper = document.querySelector(".pod-main-wrapper");
     if (podWrapper) {
       podWrapper.scrollTo({ top: 0, behavior: "smooth" });
     }
-  }, [currentStep]);
+  }, [currentStep, activeView]);
 
   // Fetch Auditor's own Attendance Logs
   const fetchMyAttendance = async () => {
@@ -685,9 +685,12 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
           <button
             type="button"
             onClick={() => {
-              const next = !showAttendance;
-              setShowAttendance(next);
-              if (next) fetchMyAttendance();
+              if (activeView === "attendance") {
+                setActiveView("landing");
+              } else {
+                setActiveView("attendance");
+                fetchMyAttendance();
+              }
             }}
             style={{
               display: "flex",
@@ -695,9 +698,9 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
               gap: "6px",
               padding: "7px 13px",
               borderRadius: "9px",
-              border: showAttendance ? "1.5px solid #059669" : "1px solid #cbd5e1",
-              background: showAttendance ? "#059669" : "#ffffff",
-              color: showAttendance ? "#ffffff" : "#0f172a",
+              border: activeView === "attendance" ? "1.5px solid #059669" : "1px solid #cbd5e1",
+              background: activeView === "attendance" ? "#059669" : "#ffffff",
+              color: activeView === "attendance" ? "#ffffff" : "#0f172a",
               fontSize: "12px",
               fontWeight: "700",
               cursor: "pointer"
@@ -705,7 +708,7 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
             title="View & Manage My Attendance"
           >
             <Calendar size={14} />
-            <span>{showAttendance ? "Back to Audit" : "My Attendance"}</span>
+            <span>{activeView === "attendance" ? "Back to Landing" : "My Attendance"}</span>
           </button>
 
           {isAdmin && onSwitchToAdmin && (
@@ -897,9 +900,12 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
             <button
               type="button"
               onClick={() => {
-                const next = !showAttendance;
-                setShowAttendance(next);
-                if (next) fetchMyAttendance();
+                if (activeView === "attendance") {
+                  setActiveView("landing");
+                } else {
+                  setActiveView("attendance");
+                  fetchMyAttendance();
+                }
               }}
               style={{
                 padding: "10px 14px",
@@ -916,15 +922,219 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
               }}
             >
               <Calendar size={14} style={{ color: "#059669" }} />
-              <span>{showAttendance ? "Back to Audit Form" : "Attendance Sheet"}</span>
+              <span>{activeView === "attendance" ? "Back to Landing" : "Attendance Sheet"}</span>
             </button>
           </div>
         </div>
 
         {/* ============================================================= */}
-        {/* AUDITOR SELF-SERVICE ATTENDANCE PANEL                         */}
+        {/* LANDING PAGE: SOP GUIDELINES + OPEN AUDIT FORM CTA            */}
         {/* ============================================================= */}
-        {showAttendance ? (
+        {activeView === "landing" ? (
+          <div style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
+            <div
+              style={{
+                background: "#ffffff",
+                borderRadius: "18px",
+                border: "1px solid #b8dcbe",
+                boxShadow: "0 10px 28px rgba(7, 42, 27, 0.06)",
+                padding: "24px"
+              }}
+            >
+              <div
+                style={{
+                  display: "flex",
+                  flexWrap: "wrap",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: "16px",
+                  paddingBottom: "18px",
+                  borderBottom: "1px solid #e2efe5",
+                  marginBottom: "20px"
+                }}
+              >
+                <div>
+                  <div
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: "6px",
+                      padding: "4px 10px",
+                      borderRadius: "999px",
+                      background: "#ecfdf5",
+                      border: "1px solid #a7f3d0",
+                      color: "#047857",
+                      fontSize: "11px",
+                      fontWeight: "800",
+                      textTransform: "uppercase",
+                      letterSpacing: "0.6px",
+                      marginBottom: "8px"
+                    }}
+                  >
+                    <ShieldCheck size={13} />
+                    <span>Standard Operating Procedure (SOP)</span>
+                  </div>
+                  <h3 style={{ margin: 0, fontSize: "20px", fontWeight: "900", color: "#073322" }}>
+                    Indus Scrap Lifting Audit Workflow
+                  </h3>
+                  <p style={{ margin: "4px 0 0", fontSize: "13px", color: "#475569" }}>
+                    First Check In at site above, review the 4-step SOP below, and click to open the Audit Form.
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCurrentStep(1);
+                    setActiveView("form");
+                  }}
+                  style={{
+                    padding: "12px 22px",
+                    borderRadius: "12px",
+                    border: "none",
+                    background: "linear-gradient(135deg, #059669 0%, #047857 100%)",
+                    color: "#ffffff",
+                    fontSize: "14px",
+                    fontWeight: "800",
+                    cursor: "pointer",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "8px",
+                    boxShadow: "0 8px 20px rgba(5, 150, 105, 0.28)"
+                  }}
+                >
+                  <FileText size={17} />
+                  <span>Open Scrap Audit Form</span>
+                  <ChevronRight size={17} />
+                </button>
+              </div>
+
+              {/* 4-Card Attractive SOP Grid */}
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+                  gap: "14px"
+                }}
+              >
+                {[
+                  {
+                    step: "SOP 01",
+                    title: "Site Arrival & Selfie",
+                    desc: "Lock live GPS coordinates, capture entry selfie, and verify auditor profile details.",
+                    icon: Camera,
+                    accent: "#059669",
+                    bg: "#f0fdf4",
+                    border: "#bbf7d0"
+                  },
+                  {
+                    step: "SOP 02",
+                    title: "DO & Equipment Lots",
+                    desc: "Enter Delivery Order (DO) no., auction dates, warehouse yard, and equipment lot quantities.",
+                    icon: Building,
+                    accent: "#0284c7",
+                    bg: "#f0f9ff",
+                    border: "#bae6fd"
+                  },
+                  {
+                    step: "SOP 03",
+                    title: "Weighbridge & Invoices",
+                    desc: "Log truck number, weighbridge slip, gross/tare/net tonnage, and multiple invoice rows.",
+                    icon: Truck,
+                    accent: "#7c3aed",
+                    bg: "#f5f3ff",
+                    border: "#ddd6fe"
+                  },
+                  {
+                    step: "SOP 04",
+                    title: "Exit Punch & Submit",
+                    desc: "Upload Excel sheet, capture gate-out selfie, Punch Out, and generate final Gate-Pass.",
+                    icon: ShieldCheck,
+                    accent: "#d97706",
+                    bg: "#fffbeb",
+                    border: "#fde68a"
+                  }
+                ].map((item) => {
+                  const IconComp = item.icon;
+                  return (
+                    <button
+                      key={item.step}
+                      type="button"
+                      onClick={() => {
+                        setCurrentStep(1);
+                        setActiveView("form");
+                      }}
+                      style={{
+                        textAlign: "left",
+                        padding: "16px",
+                        borderRadius: "14px",
+                        background: item.bg,
+                        border: `1px solid ${item.border}`,
+                        cursor: "pointer",
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: "10px"
+                      }}
+                    >
+                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                        <span
+                          style={{
+                            fontSize: "10.5px",
+                            fontWeight: "900",
+                            letterSpacing: "0.7px",
+                            color: item.accent,
+                            background: "#ffffff",
+                            padding: "3px 9px",
+                            borderRadius: "999px",
+                            border: `1px solid ${item.border}`
+                          }}
+                        >
+                          {item.step}
+                        </span>
+                        <IconComp size={18} style={{ color: item.accent }} />
+                      </div>
+                      <div>
+                        <div style={{ fontSize: "14.5px", fontWeight: "800", color: "#0f172a", marginBottom: "4px" }}>
+                          {item.title}
+                        </div>
+                        <div style={{ fontSize: "12px", color: "#475569", lineHeight: 1.5 }}>
+                          {item.desc}
+                        </div>
+                      </div>
+                      <div style={{ marginTop: "auto", fontSize: "11.5px", fontWeight: "800", color: item.accent, display: "inline-flex", alignItems: "center", gap: "4px" }}>
+                        <span>Start Form</span>
+                        <ChevronRight size={13} />
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Quick Compliance Footer Strip */}
+              <div
+                style={{
+                  marginTop: "18px",
+                  padding: "12px 16px",
+                  borderRadius: "12px",
+                  background: "#f8fafc",
+                  border: "1px solid #e2e8f0",
+                  display: "flex",
+                  flexWrap: "wrap",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: "10px",
+                  fontSize: "12px",
+                  color: "#475569",
+                  fontWeight: "600"
+                }}
+              >
+                <span>✔ Live GPS &amp; Selfie Mandatory at Entry/Exit</span>
+                <span>✔ 4h+ = Half Day (0.5) • Full Shift = 1.0 Man-Day</span>
+                <span>✔ Click any SOP card or &ldquo;Open Scrap Audit Form&rdquo; to begin</span>
+              </div>
+            </div>
+          </div>
+        ) : activeView === "attendance" ? (
           <div style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
             <div style={{
               background: "#ffffff",
@@ -1153,6 +1363,32 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
           </div>
         ) : (
           <>
+        {/* Back to Landing & SOP Bar */}
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "12px", flexWrap: "wrap", gap: "10px" }}>
+          <button
+            type="button"
+            onClick={() => setActiveView("landing")}
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "6px",
+              padding: "7px 14px",
+              borderRadius: "999px",
+              border: "1px solid #b8dcbe",
+              background: "#ffffff",
+              color: "#064e3b",
+              fontSize: "12px",
+              fontWeight: "700",
+              cursor: "pointer"
+            }}
+          >
+            <span>&larr; Back to Landing &amp; SOP</span>
+          </button>
+          <span style={{ fontSize: "12px", fontWeight: "700", color: "#475569" }}>
+            Indus Scrap Lifting Audit Form &bull; Step {currentStep} of 4
+          </span>
+        </div>
+
         {/* 4-STEP STEPPER */}
         <div className="indus-stepper">
           <button
