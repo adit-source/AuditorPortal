@@ -121,6 +121,7 @@ export default function IndusAdminPortal({ currentUser, onLogout, onSwitchToAudi
   const [attendanceLogs, setAttendanceLogs] = useState([]);
   const [manDaysSummary, setManDaysSummary] = useState([]);
   const [manDaysMonth, setManDaysMonth] = useState("ALL");
+  const [manDaysSearch, setManDaysSearch] = useState("");
   const [attendanceSubTab, setAttendanceSubTab] = useState("mandays"); // "mandays" | "logs"
   const [selectedManDayAuditor, setSelectedManDayAuditor] = useState(null);
 
@@ -1327,13 +1328,13 @@ export default function IndusAdminPortal({ currentUser, onLogout, onSwitchToAudi
                     type="button"
                     onClick={() => setAttendanceSubTab("mandays")}
                     style={{
-                      padding: "6px 14px",
-                      borderRadius: "8px",
-                      fontSize: "12px",
-                      fontWeight: 700,
-                      border: attendanceSubTab === "mandays" ? "1.5px solid #10b981" : "1px solid #1a2c20",
-                      background: attendanceSubTab === "mandays" ? "rgba(16, 185, 129, 0.2)" : "#0b140e",
-                      color: attendanceSubTab === "mandays" ? "#34d399" : "#94a3b8",
+                      padding: "8px 14px",
+                      borderRadius: "9px",
+                      fontSize: "12.5px",
+                      fontWeight: 800,
+                      border: attendanceSubTab === "mandays" ? "1.5px solid #059669" : "1px solid #b8dcbe",
+                      background: attendanceSubTab === "mandays" ? "#073322" : "#ffffff",
+                      color: attendanceSubTab === "mandays" ? "#ffffff" : "#073322",
                       cursor: "pointer"
                     }}
                   >
@@ -1343,13 +1344,13 @@ export default function IndusAdminPortal({ currentUser, onLogout, onSwitchToAudi
                     type="button"
                     onClick={() => setAttendanceSubTab("logs")}
                     style={{
-                      padding: "6px 14px",
-                      borderRadius: "8px",
-                      fontSize: "12px",
-                      fontWeight: 700,
-                      border: attendanceSubTab === "logs" ? "1.5px solid #10b981" : "1px solid #1a2c20",
-                      background: attendanceSubTab === "logs" ? "rgba(16, 185, 129, 0.2)" : "#0b140e",
-                      color: attendanceSubTab === "logs" ? "#34d399" : "#94a3b8",
+                      padding: "8px 14px",
+                      borderRadius: "9px",
+                      fontSize: "12.5px",
+                      fontWeight: 800,
+                      border: attendanceSubTab === "logs" ? "1.5px solid #059669" : "1px solid #b8dcbe",
+                      background: attendanceSubTab === "logs" ? "#073322" : "#ffffff",
+                      color: attendanceSubTab === "logs" ? "#ffffff" : "#073322",
                       cursor: "pointer"
                     }}
                   >
@@ -1358,23 +1359,47 @@ export default function IndusAdminPortal({ currentUser, onLogout, onSwitchToAudi
                 </div>
               </div>
 
-              {attendanceSubTab === "mandays" && (
+              {attendanceSubTab === "mandays" && (() => {
+                const q = manDaysSearch.trim().toLowerCase();
+                const filteredManDays = manDaysSummary.filter((m) =>
+                  !q ||
+                  (m.full_name || "").toLowerCase().includes(q) ||
+                  (m.employee_code || "").toLowerCase().includes(q) ||
+                  (m.assigned_state || "").toLowerCase().includes(q)
+                );
+
+                return (
                 <div style={{ display: "flex", flexDirection: "column", gap: "16px", marginBottom: "18px" }}>
-                  {/* Month Filter & CSV Export */}
-                  <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "12px", background: "#0b140e", border: "1px solid #1a2c20", borderRadius: "12px", padding: "12px 16px" }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
-                      <span style={{ fontSize: "12px", fontWeight: 700, color: "#94a3b8" }}>Filter Month:</span>
+                  {/* Search, Month Filter & CSV Export */}
+                  <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "12px", background: "#ffffff", border: "1px solid #b8dcbe", borderRadius: "12px", padding: "14px 16px", boxShadow: "0 4px 14px rgba(7, 42, 27, 0.05)" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap", flex: "1 1 320px" }}>
+                      <div className="search-box" style={{ minWidth: "220px", flex: "1 1 220px" }}>
+                        <Search size={14} />
+                        <input
+                          type="text"
+                          placeholder="Search auditor by name, code, or state..."
+                          value={manDaysSearch}
+                          onChange={(e) => setManDaysSearch(e.target.value)}
+                        />
+                        {manDaysSearch && (
+                          <button type="button" className="btn-clear-search" onClick={() => setManDaysSearch("")}>
+                            <X size={13} />
+                          </button>
+                        )}
+                      </div>
+
+                      <span style={{ fontSize: "12px", fontWeight: 800, color: "#073322" }}>Month:</span>
                       <button
                         type="button"
                         onClick={() => setManDaysMonth("ALL")}
                         style={{
-                          padding: "5px 12px",
-                          borderRadius: "6px",
-                          fontSize: "11.5px",
+                          padding: "6px 12px",
+                          borderRadius: "8px",
+                          fontSize: "12px",
                           fontWeight: 700,
-                          border: manDaysMonth === "ALL" ? "1px solid #10b981" : "1px solid #1e293b",
-                          background: manDaysMonth === "ALL" ? "#059669" : "#0f172a",
-                          color: "#ffffff",
+                          border: manDaysMonth === "ALL" ? "1.5px solid #059669" : "1px solid #cbd5e1",
+                          background: manDaysMonth === "ALL" ? "#059669" : "#f8fafc",
+                          color: manDaysMonth === "ALL" ? "#ffffff" : "#334155",
                           cursor: "pointer"
                         }}
                       >
@@ -1385,11 +1410,12 @@ export default function IndusAdminPortal({ currentUser, onLogout, onSwitchToAudi
                         value={manDaysMonth === "ALL" ? "" : manDaysMonth}
                         onChange={(e) => setManDaysMonth(e.target.value || "ALL")}
                         style={{
-                          background: "#0f172a",
-                          border: "1px solid #1e293b",
-                          color: "#e2e8f0",
-                          borderRadius: "6px",
-                          padding: "4px 10px",
+                          background: "#f8fafc",
+                          border: "1px solid #b8dcbe",
+                          color: "#0f172a",
+                          fontWeight: 700,
+                          borderRadius: "8px",
+                          padding: "5px 10px",
                           fontSize: "12px"
                         }}
                       />
@@ -1399,7 +1425,7 @@ export default function IndusAdminPortal({ currentUser, onLogout, onSwitchToAudi
                       type="button"
                       onClick={() => {
                         const headers = ["Auditor Name", "Employee Code", "State", "Days Attended", "Man-Days", "Full Days", "Half Days", "Total Hours", "Audits Done", "Last Active"];
-                        const rows = manDaysSummary.map(m => [
+                        const rows = filteredManDays.map(m => [
                           `"${(m.full_name || "").replace(/"/g, '""')}"`,
                           m.employee_code,
                           `"${(m.assigned_state || "").replace(/"/g, '""')}"`,
@@ -1424,12 +1450,12 @@ export default function IndusAdminPortal({ currentUser, onLogout, onSwitchToAudi
                         display: "flex",
                         alignItems: "center",
                         gap: "6px",
-                        padding: "7px 14px",
-                        borderRadius: "8px",
-                        background: "#059669",
+                        padding: "8px 15px",
+                        borderRadius: "9px",
+                        background: "#073322",
                         color: "#ffffff",
                         fontSize: "12px",
-                        fontWeight: 700,
+                        fontWeight: 800,
                         border: "none",
                         cursor: "pointer"
                       }}
@@ -1439,28 +1465,28 @@ export default function IndusAdminPortal({ currentUser, onLogout, onSwitchToAudi
                     </button>
                   </div>
 
-                  {/* KPI Cards */}
+                  {/* High-Contrast KPI Cards */}
                   <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "12px" }}>
-                    <div style={{ background: "#0b140e", border: "1px solid #1a2c20", borderRadius: "12px", padding: "14px" }}>
-                      <div style={{ fontSize: "11px", color: "#94a3b8", fontWeight: 700, textTransform: "uppercase" }}>Total Auditors</div>
-                      <div style={{ fontSize: "24px", fontWeight: 900, color: "#ffffff", marginTop: "4px" }}>{manDaysSummary.length}</div>
+                    <div style={{ background: "#ffffff", border: "1px solid #b8dcbe", borderRadius: "12px", padding: "16px", boxShadow: "0 4px 12px rgba(7, 42, 27, 0.04)" }}>
+                      <div style={{ fontSize: "11px", color: "#475569", fontWeight: 800, textTransform: "uppercase" }}>Total Auditors</div>
+                      <div style={{ fontSize: "26px", fontWeight: 900, color: "#0f172a", marginTop: "4px" }}>{filteredManDays.length}</div>
                     </div>
-                    <div style={{ background: "#0b140e", border: "1px solid #1a2c20", borderRadius: "12px", padding: "14px" }}>
-                      <div style={{ fontSize: "11px", color: "#34d399", fontWeight: 700, textTransform: "uppercase" }}>Total Days Attended</div>
-                      <div style={{ fontSize: "24px", fontWeight: 900, color: "#34d399", marginTop: "4px" }}>
-                        {manDaysSummary.reduce((s, m) => s + (m.days_attended || 0), 0)}
+                    <div style={{ background: "#f0fdf4", border: "1px solid #86efac", borderRadius: "12px", padding: "16px" }}>
+                      <div style={{ fontSize: "11px", color: "#047857", fontWeight: 800, textTransform: "uppercase" }}>Total Days Attended</div>
+                      <div style={{ fontSize: "26px", fontWeight: 900, color: "#065f46", marginTop: "4px" }}>
+                        {filteredManDays.reduce((s, m) => s + (m.days_attended || 0), 0)}
                       </div>
                     </div>
-                    <div style={{ background: "#0b140e", border: "1px solid #10b981", borderRadius: "12px", padding: "14px" }}>
-                      <div style={{ fontSize: "11px", color: "#10b981", fontWeight: 700, textTransform: "uppercase" }}>Total Man-Days</div>
-                      <div style={{ fontSize: "24px", fontWeight: 900, color: "#ffffff", marginTop: "4px" }}>
-                        {manDaysSummary.reduce((s, m) => s + (m.man_days || 0), 0).toFixed(1)}
+                    <div style={{ background: "#ecfeff", border: "1px solid #67e8f9", borderRadius: "12px", padding: "16px" }}>
+                      <div style={{ fontSize: "11px", color: "#0e7490", fontWeight: 800, textTransform: "uppercase" }}>Total Man-Days</div>
+                      <div style={{ fontSize: "26px", fontWeight: 900, color: "#155e75", marginTop: "4px" }}>
+                        {filteredManDays.reduce((s, m) => s + (m.man_days || 0), 0).toFixed(1)}
                       </div>
                     </div>
-                    <div style={{ background: "#0b140e", border: "1px solid #1a2c20", borderRadius: "12px", padding: "14px" }}>
-                      <div style={{ fontSize: "11px", color: "#60a5fa", fontWeight: 700, textTransform: "uppercase" }}>Total Field Audits</div>
-                      <div style={{ fontSize: "24px", fontWeight: 900, color: "#60a5fa", marginTop: "4px" }}>
-                        {manDaysSummary.reduce((s, m) => s + (m.total_audits || 0), 0)}
+                    <div style={{ background: "#eff6ff", border: "1px solid #93c5fd", borderRadius: "12px", padding: "16px" }}>
+                      <div style={{ fontSize: "11px", color: "#1d4ed8", fontWeight: 800, textTransform: "uppercase" }}>Total Field Audits</div>
+                      <div style={{ fontSize: "26px", fontWeight: 900, color: "#1e40af", marginTop: "4px" }}>
+                        {filteredManDays.reduce((s, m) => s + (m.total_audits || 0), 0)}
                       </div>
                     </div>
                   </div>
@@ -1482,14 +1508,14 @@ export default function IndusAdminPortal({ currentUser, onLogout, onSwitchToAudi
                         </tr>
                       </thead>
                       <tbody>
-                        {manDaysSummary.length === 0 ? (
+                        {filteredManDays.length === 0 ? (
                           <tr>
-                            <td colSpan="9" style={{ textAlign: "center", padding: "36px" }}>
+                            <td colSpan="9" style={{ textAlign: "center", padding: "36px", color: "#475569", fontWeight: 600 }}>
                               No auditor attendance or man-day data available for this period.
                             </td>
                           </tr>
                         ) : (
-                          manDaysSummary.map((m) => (
+                          filteredManDays.map((m) => (
                             <tr key={m.employee_code}>
                               <td>
                                 <div className="auditor-identity-cell">
@@ -1502,9 +1528,21 @@ export default function IndusAdminPortal({ currentUser, onLogout, onSwitchToAudi
                                   </div>
                                 </div>
                               </td>
-                              <td><span className="text-xs text-slate-300">{m.assigned_state || "India"}</span></td>
+                              <td><span style={{ fontSize: "12.5px", fontWeight: 600, color: "#334155" }}>{m.assigned_state || "India"}</span></td>
                               <td>
-                                <span style={{ fontWeight: 800, fontSize: "14px", color: "#ffffff" }}>
+                                <span style={{
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  gap: "5px",
+                                  padding: "4px 10px",
+                                  borderRadius: "8px",
+                                  background: "#f0fdf4",
+                                  border: "1px solid #bbf7d0",
+                                  fontWeight: 900,
+                                  fontSize: "13px",
+                                  color: "#065f46",
+                                  whiteSpace: "nowrap"
+                                }}>
                                   {m.days_attended} {m.days_attended === 1 ? "Day" : "Days"}
                                 </span>
                               </td>
@@ -1514,34 +1552,36 @@ export default function IndusAdminPortal({ currentUser, onLogout, onSwitchToAudi
                                   borderRadius: "999px",
                                   fontSize: "12px",
                                   fontWeight: 800,
-                                  background: m.man_days > 0 ? "rgba(16, 185, 129, 0.2)" : "rgba(148, 163, 184, 0.15)",
-                                  color: m.man_days > 0 ? "#34d399" : "#94a3b8",
-                                  border: m.man_days > 0 ? "1px solid #10b981" : "1px solid #334155"
+                                  whiteSpace: "nowrap",
+                                  background: m.man_days > 0 ? "#d1fae5" : "#f1f5f9",
+                                  color: m.man_days > 0 ? "#065f46" : "#475569",
+                                  border: m.man_days > 0 ? "1px solid #6ee7b7" : "1px solid #cbd5e1"
                                 }}>
                                   {m.man_days.toFixed(1)} Man-Days
                                 </span>
                               </td>
                               <td>
-                                <span className="text-xs text-slate-300">
+                                <span style={{ fontSize: "12.5px", fontWeight: 600, color: "#334155", whiteSpace: "nowrap" }}>
                                   {m.full_days} Full &bull; {m.half_days} Half
                                 </span>
                               </td>
-                              <td><span className="text-xs font-mono text-slate-300">{m.total_hours} hrs</span></td>
-                              <td><span className="text-xs font-bold text-emerald-400">{m.total_audits}</span></td>
-                              <td><span className="text-xs text-slate-400">{m.last_active_date || "—"}</span></td>
+                              <td><span style={{ fontSize: "12.5px", fontWeight: 700, fontFamily: "monospace", color: "#0f172a", whiteSpace: "nowrap" }}>{m.total_hours} hrs</span></td>
+                              <td><span style={{ fontSize: "13px", fontWeight: 800, color: "#059669" }}>{m.total_audits}</span></td>
+                              <td><span style={{ fontSize: "12px", fontWeight: 600, color: "#475569", whiteSpace: "nowrap" }}>{m.last_active_date || "—"}</span></td>
                               <td>
                                 <button
                                   type="button"
                                   onClick={() => setSelectedManDayAuditor(m)}
                                   style={{
-                                    padding: "5px 10px",
-                                    borderRadius: "6px",
-                                    background: "#1e293b",
-                                    color: "#e2e8f0",
-                                    border: "1px solid #334155",
-                                    fontSize: "11px",
+                                    padding: "6px 12px",
+                                    borderRadius: "8px",
+                                    background: "#073322",
+                                    color: "#ffffff",
+                                    border: "none",
+                                    fontSize: "11.5px",
                                     fontWeight: 700,
-                                    cursor: "pointer"
+                                    cursor: "pointer",
+                                    whiteSpace: "nowrap"
                                   }}
                                 >
                                   View Dates
@@ -1554,7 +1594,8 @@ export default function IndusAdminPortal({ currentUser, onLogout, onSwitchToAudi
                     </table>
                   </div>
                 </div>
-              )}
+                );
+              })()}
 
               {attendanceSubTab === "logs" && (
               <div className="admin-table-container">
