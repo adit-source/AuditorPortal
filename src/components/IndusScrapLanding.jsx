@@ -683,35 +683,6 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
             <span>{currentTime.toLocaleTimeString()}</span>
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              if (activeView === "attendance") {
-                setActiveView("landing");
-              } else {
-                setActiveView("attendance");
-                fetchMyAttendance();
-              }
-            }}
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: "6px",
-              padding: "7px 13px",
-              borderRadius: "9px",
-              border: activeView === "attendance" ? "1.5px solid #34d399" : "1px solid rgba(255,255,255,0.22)",
-              background: activeView === "attendance" ? "#10b981" : "rgba(255,255,255,0.1)",
-              color: activeView === "attendance" ? "#042014" : "#ffffff",
-              fontSize: "12px",
-              fontWeight: "700",
-              cursor: "pointer"
-            }}
-            title="View & Manage My Attendance"
-          >
-            <Calendar size={14} style={{ color: activeView === "attendance" ? "#042014" : "#6ee7b7" }} />
-            <span>{activeView === "attendance" ? "Back to Landing" : "My Attendance"}</span>
-          </button>
-
           {isAdmin && onSwitchToAdmin && (
             <button
               type="button"
