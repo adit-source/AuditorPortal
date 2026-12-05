@@ -985,6 +985,37 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
                 </div>
               </button>
             </div>
+
+            {/* Clean Enterprise Readiness Strip */}
+            <div
+              style={{
+                display: "flex",
+                flexWrap: "wrap",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: "12px",
+                padding: "13px 18px",
+                borderRadius: "14px",
+                background: "rgba(255, 255, 255, 0.85)",
+                border: "1px solid #cce6d3",
+                fontSize: "12px",
+                fontWeight: "700",
+                color: "#334155"
+              }}
+            >
+              <span style={{ display: "inline-flex", alignItems: "center", gap: "6px", color: "#065f46" }}>
+                <MapPin size={14} style={{ color: "#059669" }} />
+                <span>Live GPS Geofence Active</span>
+              </span>
+              <span style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
+                <Camera size={14} style={{ color: "#0284c7" }} />
+                <span>Selfie &amp; Timestamp Verified</span>
+              </span>
+              <span style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
+                <ShieldCheck size={14} style={{ color: "#059669" }} />
+                <span>Man-Days Auto-Tracked (4h+ Half / Full Day)</span>
+              </span>
+            </div>
           </div>
         ) : activeView === "sop" ? (
           /* ============================================================= */
