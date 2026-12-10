@@ -272,7 +272,7 @@ function App() {
     } catch {
       setAlertInfo({
         type: "error",
-        message: "Unable to connect to Google authentication service."
+        message: "Unable to connect to backend authentication service. Please ensure the backend server is awake/running and try again."
       });
     } finally {
       setGoogleLoading(false);

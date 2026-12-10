@@ -190,7 +190,50 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
   // UI Toast & Submission State
   const [submitting, setSubmitting] = useState(false);
   const [submittedAudit, setSubmittedAudit] = useState(null);
+  const [checkingStatus, setCheckingStatus] = useState(false);
   const [toastMessage, setToastMessage] = useState(null);
+
+  // Poll backend every 5s while submitted audit is waiting for HQ Admin confirmation
+  const checkSubmittedAuditStatus = async (auditId, manual = false) => {
+    if (!auditId) return;
+    if (manual) setCheckingStatus(true);
+    try {
+      const res = await authFetch(`${API_BASE_URL}/indus/audits/${auditId}/status`);
+      if (res.ok) {
+        const data = await res.json();
+        if (data.success && data.audit) {
+          setSubmittedAudit((prev) => {
+            if (!prev) return data.audit;
+            const prevStatus = (prev.audit_status || "SUBMITTED").toUpperCase();
+            const nextStatus = (data.audit.audit_status || "SUBMITTED").toUpperCase();
+            if (prevStatus !== nextStatus) {
+              if (nextStatus === "APPROVED") {
+                showToast("success", "HQ Admin confirmed your audit! Official Gate-Pass is now issued.");
+              } else if (nextStatus === "REJECTED") {
+                showToast("error", "Audit was rejected by HQ Admin. Please check remarks.");
+              }
+            }
+            return { ...prev, ...data.audit };
+          });
+        }
+      }
+    } catch {
+      // Ignore transient network errors during polling
+    } finally {
+      if (manual) setCheckingStatus(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!submittedAudit?.id) return;
+    const status = (submittedAudit.audit_status || "SUBMITTED").toUpperCase();
+    if (status !== "SUBMITTED") return;
+
+    const interval = setInterval(() => {
+      checkSubmittedAuditStatus(submittedAudit.id, false);
+    }, 5000);
+    return () => clearInterval(interval);
+  }, [submittedAudit?.id, submittedAudit?.audit_status]);
 
   const showToast = (type, message) => {
     setToastMessage({ type, message });
@@ -377,8 +420,8 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
     ? isCheckedInToday
       ? Math.max(0, Math.floor((currentTime.getTime() - new Date(todayFirstIn.timestamp).getTime()) / 1000))
       : todayLastOut
-      ? Math.max(0, Math.floor((new Date(todayLastOut.timestamp).getTime() - new Date(todayFirstIn.timestamp).getTime()) / 1000))
-      : 0
+        ? Math.max(0, Math.floor((new Date(todayLastOut.timestamp).getTime() - new Date(todayFirstIn.timestamp).getTime()) / 1000))
+        : 0
     : 0;
 
   const shiftProgressPct = Math.min(100, Math.round(((shiftElapsedSeconds / 3600) / 8) * 100));
@@ -489,7 +532,7 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
       setCameraStream(stream);
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
-        videoRef.current.play().catch(() => {});
+        videoRef.current.play().catch(() => { });
       }
     } catch {
       try {
@@ -497,7 +540,7 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
         setCameraStream(fallbackStream);
         if (videoRef.current) {
           videoRef.current.srcObject = fallbackStream;
-          videoRef.current.play().catch(() => {});
+          videoRef.current.play().catch(() => { });
         }
       } catch (e2) {
         setCameraError(e2.message || "Failed to access camera. Please allow permissions.");
@@ -617,17 +660,21 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
       });
       const data = await res.json();
       if (res.ok && data.success) {
-        setSubmittedAudit(data.audit || { id: Math.floor(1000 + Math.random() * 9000), ...payload });
+        setSubmittedAudit(
+          data.audit
+            ? { ...data.audit, audit_status: data.audit.audit_status || "SUBMITTED" }
+            : { id: Math.floor(1000 + Math.random() * 9000), audit_status: "SUBMITTED", ...payload }
+        );
         setCurrentStep(4);
-        showToast("success", "Indus Scrap Audit submitted successfully!");
+        showToast("success", "Audit submitted! Waiting for HQ Admin confirmation to issue Gate-Pass.");
       } else {
         showToast("error", data.message || "Failed to submit audit.");
       }
     } catch {
       // Local fallback simulation if offline
-      setSubmittedAudit({ id: Math.floor(1000 + Math.random() * 9000), ...payload });
+      setSubmittedAudit({ id: Math.floor(1000 + Math.random() * 9000), audit_status: "SUBMITTED", ...payload });
       setCurrentStep(4);
-      showToast("success", "Audit saved locally! Gate-pass issued.");
+      showToast("info", "Audit saved locally! Waiting for HQ Admin confirmation.");
     } finally {
       setSubmitting(false);
     }
@@ -797,8 +844,8 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
                   {isCheckedInToday
                     ? "On Duty • Checked In"
                     : todayLastOut
-                    ? "Shift Completed Today"
-                    : "Site Arrival • Check In First"}
+                      ? "Shift Completed Today"
+                      : "Site Arrival • Check In First"}
                 </span>
 
                 <span style={{ fontFamily: "monospace", fontSize: "22px", fontWeight: "900", color: "#ffffff", letterSpacing: "0.5px" }}>
@@ -1261,39 +1308,39 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
               >
                 {(selectedSopTab === "WEIGHTED"
                   ? [
-                      {
-                        code: "2.1",
-                        title: "Empty Vehicle Weighment",
-                        points: ["Accompany vehicle to 2 different weighing units", "Collect 2 empty weighment slips", "Take & share GPS selfie + slip at each unit"]
-                      },
-                      {
-                        code: "2.2",
-                        title: "Scrap Loading at Warehouse",
-                        points: ["Return to warehouse after empty weighment", "Remain present as witness during loading", "Video call coordinator at loading start"]
-                      },
-                      {
-                        code: "2.3",
-                        title: "Loaded Vehicle Weighment",
-                        points: ["Accompany loaded vehicle to 2 different weighing units", "Collect 2 loaded weighment slips", "Take & share GPS selfie + slips at each unit"]
-                      },
-                      {
-                        code: "2.4",
-                        title: "Weight Comparison & Sign",
-                        points: ["Compare both loaded slips; report higher weight", "Ensure all personnel & mandatory Auditor signatures", "Take GPS selfie during signing at 2nd unit"]
-                      },
-                      {
-                        code: "2.5",
-                        title: "Documentation & Sign-off",
-                        points: ["Share all GPS selfies & weighment slips together", "Complete invoice generation & fill sign-off sheet", "Share signed sign-off sheet before leaving"]
-                      },
-                      {
-                        code: "2.6",
-                        title: "Final Exit Confirmation",
-                        points: ["Make a live video call when vehicle exits", "Show live exit of the vehicle from warehouse"]
-                      }
-                    ]
+                    {
+                      code: "2.1",
+                      title: "Empty Vehicle Weighment",
+                      points: ["Accompany vehicle to 2 different weighing units", "Collect 2 empty weighment slips", "Take & share GPS selfie + slip at each unit"]
+                    },
+                    {
+                      code: "2.2",
+                      title: "Scrap Loading at Warehouse",
+                      points: ["Return to warehouse after empty weighment", "Remain present as witness during loading", "Video call coordinator at loading start"]
+                    },
+                    {
+                      code: "2.3",
+                      title: "Loaded Vehicle Weighment",
+                      points: ["Accompany loaded vehicle to 2 different weighing units", "Collect 2 loaded weighment slips", "Take & share GPS selfie + slips at each unit"]
+                    },
+                    {
+                      code: "2.4",
+                      title: "Weight Comparison & Sign",
+                      points: ["Compare both loaded slips; report higher weight", "Ensure all personnel & mandatory Auditor signatures", "Take GPS selfie during signing at 2nd unit"]
+                    },
+                    {
+                      code: "2.5",
+                      title: "Documentation & Sign-off",
+                      points: ["Share all GPS selfies & weighment slips together", "Complete invoice generation & fill sign-off sheet", "Share signed sign-off sheet before leaving"]
+                    },
+                    {
+                      code: "2.6",
+                      title: "Final Exit Confirmation",
+                      points: ["Make a live video call when vehicle exits", "Show live exit of the vehicle from warehouse"]
+                    }
+                  ]
                   : selectedSopTab === "COUNTABLE"
-                  ? [
+                    ? [
                       {
                         code: "3.1",
                         title: "Loading Start Confirmation",
@@ -1320,7 +1367,7 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
                         points: ["Make a video call when vehicle exits warehouse", "Show live exit of the vehicle"]
                       }
                     ]
-                  : [
+                    : [
                       {
                         code: "Step 1",
                         title: "Loading Start Confirmation",
@@ -1676,1026 +1723,1092 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
           </div>
         ) : (
           <>
-        {/* Back to Landing & SOP Bar */}
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "12px", flexWrap: "wrap", gap: "10px" }}>
-          <button
-            type="button"
-            onClick={() => setActiveView("landing")}
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: "6px",
-              padding: "7px 14px",
-              borderRadius: "999px",
-              border: "1px solid #b8dcbe",
-              background: "#ffffff",
-              color: "#064e3b",
-              fontSize: "12px",
-              fontWeight: "700",
-              cursor: "pointer"
-            }}
-          >
-            <span>&larr; Back to Landing &amp; SOP</span>
-          </button>
-          <span style={{ fontSize: "12px", fontWeight: "700", color: "#475569" }}>
-            Indus Scrap Lifting Audit Form &bull; Step {currentStep} of 4
-          </span>
-        </div>
-
-        {/* 4-STEP STEPPER */}
-        <div className="indus-stepper">
-          <button
-            type="button"
-            onClick={() => setCurrentStep(1)}
-            className={`indus-step-btn ${currentStep === 1 ? "active" : currentStep > 1 ? "completed" : ""}`}
-          >
-            <User size={15} />
-            <span>1. Auditor Profile</span>
-          </button>
-
-          <button
-            type="button"
-            disabled={!entrySelfie}
-            onClick={() => setCurrentStep(2)}
-            className={`indus-step-btn ${currentStep === 2 ? "active" : currentStep > 2 ? "completed" : ""}`}
-          >
-            <Layers size={15} />
-            <span>2. DO & Equipment</span>
-          </button>
-
-          <button
-            type="button"
-            disabled={!entrySelfie}
-            onClick={() => setCurrentStep(3)}
-            className={`indus-step-btn ${currentStep === 3 ? "active" : currentStep > 3 ? "completed" : ""}`}
-          >
-            <FileText size={15} />
-            <span>3. Invoices ({invoicesList.length})</span>
-          </button>
-
-          <button
-            type="button"
-            disabled={!entrySelfie}
-            onClick={() => setCurrentStep(4)}
-            className={`indus-step-btn ${currentStep === 4 ? "active" : ""}`}
-          >
-            <Camera size={15} />
-            <span>4. Punch Out & Submit</span>
-          </button>
-        </div>
-
-        {/* ============================================================= */}
-        {/* PAGE 1: AUDITOR DETAILS & MANDATORY LIVE SELFIE              */}
-        {/* ============================================================= */}
-        {currentStep === 1 && (
-          <div className="indus-card">
-            <div className="indus-card-header">
-              <div>
-                <h3>
-                  <User size={18} style={{ color: "#059669" }} />
-                  <span>Page 1: Auditor Profile & Live Check-in</span>
-                </h3>
-                <p>Enter personal details, qualification, blood group, passport photo, and capture mandatory Entry Live Selfie.</p>
-              </div>
-              <span className="indus-section-badge">STEP 1 OF 4</span>
-            </div>
-
-            <div className="indus-grid-2">
-              <div className="indus-field">
-                <label>Auditor Full Name *</label>
-                <div className="indus-input-wrap">
-                  <User size={15} className="indus-input-icon" />
-                  <input
-                    type="text"
-                    value={auditorName}
-                    onChange={e => setAuditorName(e.target.value)}
-                    placeholder="e.g. Aditya Sharma"
-                    className="indus-input"
-                  />
-                </div>
-              </div>
-
-              <div className="indus-field">
-                <label>Phone Number *</label>
-                <div className="indus-input-wrap">
-                  <Phone size={15} className="indus-input-icon" />
-                  <input
-                    type="tel"
-                    value={phone}
-                    onChange={e => setPhone(e.target.value)}
-                    placeholder="e.g. +91 9876543210"
-                    className="indus-input"
-                  />
-                </div>
-              </div>
-
-              <div className="indus-field">
-                <label>Educational Qualification *</label>
-                <div className="indus-input-wrap">
-                  <Award size={15} className="indus-input-icon" />
-                  <select
-                    value={qualification}
-                    onChange={e => setQualification(e.target.value)}
-                    className="indus-input"
-                  >
-                    <option value="Graduation">Graduation (B.A. / B.Com / B.Sc)</option>
-                    <option value="B.Tech / B.E.">B.Tech / B.E. (Engineering)</option>
-                    <option value="Diploma / Polytechnic">Diploma / Polytechnic</option>
-                    <option value="Post Graduation">Post Graduation (M.A. / M.Com / M.Sc / MBA)</option>
-                    <option value="12th Standard">12th Standard (Higher Secondary)</option>
-                    <option value="Other">Other Certified Course</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="indus-field">
-                <label>Blood Group *</label>
-                <div className="indus-input-wrap">
-                  <Droplet size={15} className="indus-input-icon" />
-                  <select
-                    value={bloodGroup}
-                    onChange={e => setBloodGroup(e.target.value)}
-                    className="indus-input"
-                  >
-                    <option value="A+">A+ (A Positive)</option>
-                    <option value="A-">A- (A Negative)</option>
-                    <option value="B+">B+ (B Positive)</option>
-                    <option value="B-">B- (B Negative)</option>
-                    <option value="O+">O+ (O Positive)</option>
-                    <option value="O-">O- (O Negative)</option>
-                    <option value="AB+">AB+ (AB Positive)</option>
-                    <option value="AB-">AB- (AB Negative)</option>
-                  </select>
-                </div>
-              </div>
-
-              {/* PASSPORT SIZE PHOTO BOX */}
-              <div className="indus-field indus-col-span-2">
-                <label>Passport Size Photo *</label>
-                <div style={{
-                  display: "flex",
+            {/* Back to Landing & SOP Bar */}
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "12px", flexWrap: "wrap", gap: "10px" }}>
+              <button
+                type="button"
+                onClick={() => setActiveView("landing")}
+                style={{
+                  display: "inline-flex",
                   alignItems: "center",
-                  gap: "20px",
-                  padding: "16px",
-                  background: "#f8fafc",
-                  border: "1.5px solid #e2e8f0",
-                  borderRadius: "10px"
-                }}>
-                  <div style={{
-                    width: "100px",
-                    height: "120px",
-                    background: "#ffffff",
-                    border: "1.5px dashed #cbd5e1",
-                    borderRadius: "8px",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    overflow: "hidden"
-                  }}>
-                    {passportPhoto ? (
-                      <img src={passportPhoto} alt="Passport" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-                    ) : (
-                      <div style={{ textAlign: "center", padding: "8px", color: "#94a3b8" }}>
-                        <ImageIcon size={24} style={{ margin: "0 auto 4px" }} />
-                        <span style={{ fontSize: "10px", display: "block" }}>100x120px</span>
-                      </div>
-                    )}
-                  </div>
-
-                  <div style={{ flex: 1 }}>
-                    <div style={{ fontSize: "13px", fontWeight: "700", color: "#0f172a", marginBottom: "4px" }}>
-                      Upload Official Auditor Photo
-                    </div>
-                    <div style={{ fontSize: "11.5px", color: "#64748b", marginBottom: "12px" }}>
-                      JPG, PNG or capture via webcam. Used for auditor badge and gate security clearance.
-                    </div>
-                    <div style={{ display: "flex", gap: "10px" }}>
-                      <label style={{
-                        display: "inline-flex",
-                        alignItems: "center",
-                        gap: "6px",
-                        background: "#ffffff",
-                        border: "1.5px solid #cbd5e1",
-                        padding: "6px 14px",
-                        borderRadius: "6px",
-                        fontSize: "12px",
-                        fontWeight: "700",
-                        cursor: "pointer",
-                        color: "#334155"
-                      }}>
-                        <span>Choose Photo</span>
-                        <input type="file" accept="image/*" onChange={handlePassportUpload} style={{ display: "none" }} />
-                      </label>
-                      <button
-                        type="button"
-                        onClick={() => startCamera("passport")}
-                        style={{
-                          display: "inline-flex",
-                          alignItems: "center",
-                          gap: "6px",
-                          background: "#ecfdf5",
-                          border: "1px solid #a7f3d0",
-                          padding: "6px 14px",
-                          borderRadius: "6px",
-                          fontSize: "12px",
-                          fontWeight: "700",
-                          cursor: "pointer",
-                          color: "#059669"
-                        }}
-                      >
-                        <Camera size={13} />
-                        <span>Take with Camera</span>
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </div>
+                  gap: "6px",
+                  padding: "7px 14px",
+                  borderRadius: "999px",
+                  border: "1px solid #b8dcbe",
+                  background: "#ffffff",
+                  color: "#064e3b",
+                  fontSize: "12px",
+                  fontWeight: "700",
+                  cursor: "pointer"
+                }}
+              >
+                <span>&larr; Back to Landing &amp; SOP</span>
+              </button>
+              <span style={{ fontSize: "12px", fontWeight: "700", color: "#475569" }}>
+                Indus Scrap Lifting Audit Form &bull; Step {currentStep} of 4
+              </span>
             </div>
 
-            {/* MANDATORY ENTRY LIVE SELFIE */}
-            <div className="indus-camera-section">
-              <div className="indus-camera-header">
-                <div>
-                  <div className="indus-camera-title">
-                    <Camera size={16} style={{ color: "#059669" }} />
-                    <span>Mandatory Entry Live Camera Punch (GPS Geotagged) *</span>
-                  </div>
-                  <div className="indus-camera-sub">
-                    Live selfie taken on site with real-time GPS coordinates and time watermark. Must be captured to proceed.
-                  </div>
-                </div>
-
-                {entrySelfie && (
-                  <span style={{
-                    fontSize: "11px",
-                    fontWeight: "700",
-                    padding: "4px 12px",
-                    borderRadius: "999px",
-                    background: "#ecfdf5",
-                    border: "1px solid #a7f3d0",
-                    color: "#059669",
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: "4px"
-                  }}>
-                    <Check size={13} /> Live Verified
-                  </span>
-                )}
-              </div>
-
-              {entrySelfie ? (
-                <div className="indus-camera-preview">
-                  <img src={entrySelfie} alt="Entry Selfie" />
-                  <button
-                    type="button"
-                    onClick={() => startCamera("entry")}
-                    className="btn-camera-retake"
-                  >
-                    <RotateCcw size={12} />
-                    <span>Retake Selfie</span>
-                  </button>
-                </div>
-              ) : (
-                <div className="indus-camera-placeholder">
-                  <div style={{ width: "48px", height: "48px", borderRadius: "50%", background: "#ecfdf5", color: "#059669", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 12px" }}>
-                    <Camera size={24} />
-                  </div>
-                  <div style={{ fontSize: "14px", fontWeight: "800", color: "#0f172a" }}>Live Entry Selfie Required</div>
-                  <div style={{ fontSize: "12px", color: "#64748b", margin: "4px 0 16px" }}>
-                    Camera permission is required. Geofence coordinates will be locked with the selfie.
-                  </div>
-                  <button
-                    type="button"
-                    className="indus-btn-primary"
-                    onClick={() => startCamera("entry")}
-                  >
-                    <Camera size={16} />
-                    <span>Open Camera & Punch Entry</span>
-                  </button>
-                </div>
-              )}
-            </div>
-
-            <div className="indus-footer-actions">
-              <div style={{ fontSize: "12px", color: entrySelfie ? "#059669" : "#dc2626", fontWeight: "600" }}>
-                {entrySelfie ? "✓ Entry selfie captured. You can now proceed to DO Details." : "⚠️ Live selfie is mandatory to continue."}
-              </div>
+            {/* 4-STEP STEPPER */}
+            <div className="indus-stepper">
+              <button
+                type="button"
+                onClick={() => setCurrentStep(1)}
+                className={`indus-step-btn ${currentStep === 1 ? "active" : currentStep > 1 ? "completed" : ""}`}
+              >
+                <User size={15} />
+                <span>1. Auditor Profile</span>
+              </button>
 
               <button
                 type="button"
-                className="indus-btn-primary"
-                onClick={() => {
-                  if (!auditorName.trim()) {
-                    showToast("error", "Please enter auditor full name");
-                    return;
-                  }
-                  if (!phone.trim()) {
-                    showToast("error", "Please enter phone number");
-                    return;
-                  }
-                  if (!entrySelfie) {
-                    showToast("error", "Mandatory Entry Live Selfie is required!");
-                    return;
-                  }
-                  setCurrentStep(2);
-                }}
+                disabled={!entrySelfie}
+                onClick={() => setCurrentStep(2)}
+                className={`indus-step-btn ${currentStep === 2 ? "active" : currentStep > 2 ? "completed" : ""}`}
               >
-                <span>Continue to DO Details</span>
-                <ChevronRight size={16} />
+                <Layers size={15} />
+                <span>2. DO & Equipment</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={!entrySelfie}
+                onClick={() => setCurrentStep(3)}
+                className={`indus-step-btn ${currentStep === 3 ? "active" : currentStep > 3 ? "completed" : ""}`}
+              >
+                <FileText size={15} />
+                <span>3. Invoices ({invoicesList.length})</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={!entrySelfie}
+                onClick={() => setCurrentStep(4)}
+                className={`indus-step-btn ${currentStep === 4 ? "active" : ""}`}
+              >
+                <Camera size={15} />
+                <span>4. Punch Out & Submit</span>
               </button>
             </div>
-          </div>
-        )}
 
-        {/* ============================================================= */}
-        {/* PAGE 2: DO DETAILS & MULTIPLE EQUIPMENT / LOTS              */}
-        {/* ============================================================= */}
-        {currentStep === 2 && (
-          <div className="indus-card">
-            <div className="indus-card-header">
-              <div>
-                <h3>
-                  <Layers size={18} style={{ color: "#059669" }} />
-                  <span>Page 2: Delivery Order (DO) & Equipment / Lot Details</span>
-                </h3>
-                <p>Fill Delivery Order details and add all equipment categories or lots using the "+ Add More" button.</p>
-              </div>
-              <span className="indus-section-badge">STEP 2 OF 4</span>
-            </div>
-
-            {/* DO Top-Level Information */}
-            <div className="indus-grid-2" style={{ marginBottom: "24px" }}>
-              <div className="indus-field">
-                <label>Operational State *</label>
-                <div className="indus-input-wrap">
-                  <MapPin size={15} className="indus-input-icon" />
-                  <select
-                    value={state}
-                    onChange={e => setState(e.target.value)}
-                    className="indus-input"
-                  >
-                    <option value="Delhi NCR">Delhi NCR</option>
-                    <option value="Haryana">Haryana</option>
-                    <option value="Uttar Pradesh">Uttar Pradesh</option>
-                    <option value="Punjab">Punjab</option>
-                    <option value="Rajasthan">Rajasthan</option>
-                    <option value="Maharashtra">Maharashtra</option>
-                    <option value="Gujarat">Gujarat</option>
-                    <option value="Karnataka">Karnataka</option>
-                    <option value="Tamil Nadu">Tamil Nadu</option>
-                    <option value="West Bengal">West Bengal</option>
-                    <option value="Other">Other Region</option>
-                  </select>
+            {/* ============================================================= */}
+            {/* PAGE 1: AUDITOR DETAILS & MANDATORY LIVE SELFIE              */}
+            {/* ============================================================= */}
+            {currentStep === 1 && (
+              <div className="indus-card">
+                <div className="indus-card-header">
+                  <div>
+                    <h3>
+                      <User size={18} style={{ color: "#059669" }} />
+                      <span>Page 1: Auditor Profile & Live Check-in</span>
+                    </h3>
+                    <p>Enter personal details, qualification, blood group, passport photo, and capture mandatory Entry Live Selfie.</p>
+                  </div>
+                  <span className="indus-section-badge">STEP 1 OF 4</span>
                 </div>
-              </div>
 
-              <div className="indus-field">
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                  <label>Warehouse Location *</label>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (gpsData.locationName) {
-                        setWarehouseLocation(gpsData.locationName);
-                        showToast("success", "Auto-filled with live GPS address!");
-                      }
-                    }}
-                    style={{
-                      background: "transparent",
-                      border: "none",
-                      color: "#059669",
-                      fontSize: "11px",
-                      fontWeight: "700",
-                      cursor: "pointer",
-                      textDecoration: "underline",
-                      padding: 0
-                    }}
-                  >
-                    Use Live GPS Address
-                  </button>
-                </div>
-                <div className="indus-input-wrap">
-                  <Building size={15} className="indus-input-icon" />
-                  <input
-                    type="text"
-                    value={warehouseLocation}
-                    onChange={e => setWarehouseLocation(e.target.value)}
-                    placeholder="e.g. Indus Central Warehouse, Sector 62, Noida"
-                    className="indus-input"
-                  />
-                </div>
-              </div>
-
-              <div className="indus-field">
-                <label>DO Number (Delivery Order No) *</label>
-                <div className="indus-input-wrap">
-                  <FileText size={15} className="indus-input-icon" />
-                  <input
-                    type="text"
-                    value={doNo}
-                    onChange={e => setDoNo(e.target.value.toUpperCase())}
-                    placeholder="e.g. DO/INDUS/2026/094"
-                    className="indus-input"
-                    style={{ fontWeight: "700", color: "#059669" }}
-                  />
-                </div>
-              </div>
-
-              <div className="indus-field">
-                <label>DO Date *</label>
-                <div className="indus-input-wrap">
-                  <Calendar size={15} className="indus-input-icon" />
-                  <input
-                    type="date"
-                    value={doDate}
-                    onChange={e => setDoDate(e.target.value)}
-                    className="indus-input"
-                  />
-                </div>
-              </div>
-
-              <div className="indus-field">
-                <label>Last Date of DO (Validity) *</label>
-                <div className="indus-input-wrap">
-                  <Calendar size={15} className="indus-input-icon" />
-                  <input
-                    type="date"
-                    value={lastDeliveryDate}
-                    onChange={e => setLastDeliveryDate(e.target.value)}
-                    className="indus-input"
-                  />
-                </div>
-              </div>
-
-              <div className="indus-field">
-                <label>Total DO Quantity *</label>
-                <div className="indus-input-wrap">
-                  <input
-                    type="text"
-                    value={totalDoQuantity}
-                    onChange={e => setTotalDoQuantity(e.target.value)}
-                    placeholder="e.g. 75 MT or 25 Units"
-                    className="indus-input no-icon"
-                  />
-                </div>
-              </div>
-
-              <div className="indus-field">
-                <label>10% Payment Clearance Date *</label>
-                <div className="indus-input-wrap">
-                  <Calendar size={15} className="indus-input-icon" />
-                  <input
-                    type="date"
-                    value={tenPercentDate}
-                    onChange={e => setTenPercentDate(e.target.value)}
-                    className="indus-input"
-                  />
-                </div>
-              </div>
-
-              <div className="indus-field">
-                <label>90% Payment Clearance Date *</label>
-                <div className="indus-input-wrap">
-                  <Calendar size={15} className="indus-input-icon" />
-                  <input
-                    type="date"
-                    value={ninetyPercentDate}
-                    onChange={e => setNinetyPercentDate(e.target.value)}
-                    className="indus-input"
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* DYNAMIC EQUIPMENT & LOTS WITH "+ ADD MORE" */}
-            <div style={{ borderTop: "1.5px solid #e2e8f0", paddingTop: "20px", marginTop: "10px" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "14px" }}>
-                <div>
-                  <h4 style={{ margin: 0, fontSize: "14px", fontWeight: "800", color: "#0f172a" }}>
-                    Equipment Categories & Lots ({equipmentLots.length})
-                  </h4>
-                  <p style={{ margin: "2px 0 0", fontSize: "11.5px", color: "#64748b" }}>
-                    Add multiple equipment types, lot numbers, and auction records attached to this DO.
-                  </p>
-                </div>
-              </div>
-
-              {equipmentLots.map((item, idx) => (
-                <div key={item.id} className="indus-dynamic-card">
-                  <div className="indus-dynamic-card-header">
-                    <span className="indus-dynamic-badge">Equipment / Lot #{idx + 1}</span>
-                    {equipmentLots.length > 1 && (
-                      <button
-                        type="button"
-                        onClick={() => removeEquipmentLot(item.id)}
-                        className="indus-btn-delete-row"
-                        title="Delete this equipment row"
-                      >
-                        <Trash2 size={13} />
-                        <span>Remove</span>
-                      </button>
-                    )}
+                <div className="indus-grid-2">
+                  <div className="indus-field">
+                    <label>Auditor Full Name *</label>
+                    <div className="indus-input-wrap">
+                      <User size={15} className="indus-input-icon" />
+                      <input
+                        type="text"
+                        value={auditorName}
+                        onChange={e => setAuditorName(e.target.value)}
+                        placeholder="e.g. Aditya Sharma"
+                        className="indus-input"
+                      />
+                    </div>
                   </div>
 
-                  <div className="indus-grid-3">
-                    <div className="indus-field">
-                      <label>Equipment Category *</label>
+                  <div className="indus-field">
+                    <label>Phone Number *</label>
+                    <div className="indus-input-wrap">
+                      <Phone size={15} className="indus-input-icon" />
+                      <input
+                        type="tel"
+                        value={phone}
+                        onChange={e => setPhone(e.target.value)}
+                        placeholder="e.g. +91 9876543210"
+                        className="indus-input"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="indus-field">
+                    <label>Educational Qualification *</label>
+                    <div className="indus-input-wrap">
+                      <Award size={15} className="indus-input-icon" />
                       <select
-                        value={item.equipmentCategory}
-                        onChange={e => updateEquipmentLot(item.id, "equipmentCategory", e.target.value)}
-                        className="indus-input no-icon"
+                        value={qualification}
+                        onChange={e => setQualification(e.target.value)}
+                        className="indus-input"
                       >
-                        <option value="DG Set">DG Set (Diesel Generator)</option>
-                        <option value="Battery Bank (SMPS/VRLA)">Battery Bank (SMPS/VRLA)</option>
-                        <option value="Power Plant / Rectifier">Power Plant / Rectifier</option>
-                        <option value="Copper / Aluminum Cables">Copper / Aluminum Cables</option>
-                        <option value="Tower Structure Galvanized Steel">Tower Structure Galvanized Steel</option>
-                        <option value="Solar Panels & Inverter">Solar Panels & Inverter</option>
-                        <option value="Transformer / Stabilizer">Transformer / Stabilizer</option>
-                        <option value="Air Conditioner (AC) Units">Air Conditioner (AC) Units</option>
-                        <option value="Misc Telecom Scrap">Misc Telecom Electronic Scrap</option>
+                        <option value="Graduation">Graduation (B.A. / B.Com / B.Sc)</option>
+                        <option value="B.Tech / B.E.">B.Tech / B.E. (Engineering)</option>
+                        <option value="Diploma / Polytechnic">Diploma / Polytechnic</option>
+                        <option value="Post Graduation">Post Graduation (M.A. / M.Com / M.Sc / MBA)</option>
+                        <option value="12th Standard">12th Standard (Higher Secondary)</option>
+                        <option value="Other">Other Certified Course</option>
                       </select>
                     </div>
+                  </div>
 
-                    <div className="indus-field">
-                      <label>Auction Number *</label>
-                      <input
-                        type="text"
-                        value={item.auctionNo}
-                        onChange={e => updateEquipmentLot(item.id, "auctionNo", e.target.value.toUpperCase())}
-                        placeholder="e.g. AUC/INDUS/2026/89"
-                        className="indus-input no-icon"
-                        style={{ fontFamily: "monospace" }}
-                      />
+                  <div className="indus-field">
+                    <label>Blood Group *</label>
+                    <div className="indus-input-wrap">
+                      <Droplet size={15} className="indus-input-icon" />
+                      <select
+                        value={bloodGroup}
+                        onChange={e => setBloodGroup(e.target.value)}
+                        className="indus-input"
+                      >
+                        <option value="A+">A+ (A Positive)</option>
+                        <option value="A-">A- (A Negative)</option>
+                        <option value="B+">B+ (B Positive)</option>
+                        <option value="B-">B- (B Negative)</option>
+                        <option value="O+">O+ (O Positive)</option>
+                        <option value="O-">O- (O Negative)</option>
+                        <option value="AB+">AB+ (AB Positive)</option>
+                        <option value="AB-">AB- (AB Negative)</option>
+                      </select>
                     </div>
+                  </div>
 
-                    <div className="indus-field">
-                      <label>Lot Number *</label>
-                      <input
-                        type="text"
-                        value={item.lotNo}
-                        onChange={e => updateEquipmentLot(item.id, "lotNo", e.target.value.toUpperCase())}
-                        placeholder="e.g. LOT-DEL-901"
-                        className="indus-input no-icon"
-                        style={{ fontFamily: "monospace", fontWeight: "700", color: "#059669" }}
-                      />
-                    </div>
+                  {/* PASSPORT SIZE PHOTO BOX */}
+                  <div className="indus-field indus-col-span-2">
+                    <label>Passport Size Photo *</label>
+                    <div style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "20px",
+                      padding: "16px",
+                      background: "#f8fafc",
+                      border: "1.5px solid #e2e8f0",
+                      borderRadius: "10px"
+                    }}>
+                      <div style={{
+                        width: "100px",
+                        height: "120px",
+                        background: "#ffffff",
+                        border: "1.5px dashed #cbd5e1",
+                        borderRadius: "8px",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        overflow: "hidden"
+                      }}>
+                        {passportPhoto ? (
+                          <img src={passportPhoto} alt="Passport" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                        ) : (
+                          <div style={{ textAlign: "center", padding: "8px", color: "#94a3b8" }}>
+                            <ImageIcon size={24} style={{ margin: "0 auto 4px" }} />
+                            <span style={{ fontSize: "10px", display: "block" }}>100x120px</span>
+                          </div>
+                        )}
+                      </div>
 
-                    <div className="indus-field">
-                      <label>Auction Date *</label>
-                      <input
-                        type="date"
-                        value={item.auctionDate}
-                        onChange={e => updateEquipmentLot(item.id, "auctionDate", e.target.value)}
-                        className="indus-input no-icon"
-                      />
-                    </div>
-
-                    <div className="indus-field indus-col-span-2">
-                      <label>Quantity / Description</label>
-                      <input
-                        type="text"
-                        value={item.lotQty}
-                        onChange={e => updateEquipmentLot(item.id, "lotQty", e.target.value)}
-                        placeholder="e.g. 2 Units (15 kVA Kirloskar) or approx 12.5 MT"
-                        className="indus-input no-icon"
-                      />
+                      <div style={{ flex: 1 }}>
+                        <div style={{ fontSize: "13px", fontWeight: "700", color: "#0f172a", marginBottom: "4px" }}>
+                          Upload Official Auditor Photo
+                        </div>
+                        <div style={{ fontSize: "11.5px", color: "#64748b", marginBottom: "12px" }}>
+                          JPG, PNG or capture via webcam. Used for auditor badge and gate security clearance.
+                        </div>
+                        <div style={{ display: "flex", gap: "10px" }}>
+                          <label style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: "6px",
+                            background: "#ffffff",
+                            border: "1.5px solid #cbd5e1",
+                            padding: "6px 14px",
+                            borderRadius: "6px",
+                            fontSize: "12px",
+                            fontWeight: "700",
+                            cursor: "pointer",
+                            color: "#334155"
+                          }}>
+                            <span>Choose Photo</span>
+                            <input type="file" accept="image/*" onChange={handlePassportUpload} style={{ display: "none" }} />
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => startCamera("passport")}
+                            style={{
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: "6px",
+                              background: "#ecfdf5",
+                              border: "1px solid #a7f3d0",
+                              padding: "6px 14px",
+                              borderRadius: "6px",
+                              fontSize: "12px",
+                              fontWeight: "700",
+                              cursor: "pointer",
+                              color: "#059669"
+                            }}
+                          >
+                            <Camera size={13} />
+                            <span>Take with Camera</span>
+                          </button>
+                        </div>
+                      </div>
                     </div>
                   </div>
                 </div>
-              ))}
 
-              <button
-                type="button"
-                onClick={addEquipmentLot}
-                className="indus-btn-add-more"
-              >
-                <Plus size={16} />
-                <span>+ Add More Equipment / Lot</span>
-              </button>
-            </div>
+                {/* MANDATORY ENTRY LIVE SELFIE */}
+                <div className="indus-camera-section">
+                  <div className="indus-camera-header">
+                    <div>
+                      <div className="indus-camera-title">
+                        <Camera size={16} style={{ color: "#059669" }} />
+                        <span>Mandatory Entry Live Camera Punch (GPS Geotagged) *</span>
+                      </div>
+                      <div className="indus-camera-sub">
+                        Live selfie taken on site with real-time GPS coordinates and time watermark. Must be captured to proceed.
+                      </div>
+                    </div>
 
-            <div className="indus-footer-actions">
-              <button
-                type="button"
-                className="indus-btn-secondary"
-                onClick={() => setCurrentStep(1)}
-              >
-                Back to Auditor Details
-              </button>
+                    {entrySelfie && (
+                      <span style={{
+                        fontSize: "11px",
+                        fontWeight: "700",
+                        padding: "4px 12px",
+                        borderRadius: "999px",
+                        background: "#ecfdf5",
+                        border: "1px solid #a7f3d0",
+                        color: "#059669",
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: "4px"
+                      }}>
+                        <Check size={13} /> Live Verified
+                      </span>
+                    )}
+                  </div>
 
-              <button
-                type="button"
-                className="indus-btn-primary"
-                onClick={() => {
-                  if (!warehouseLocation.trim()) {
-                    showToast("error", "Please provide warehouse location");
-                    return;
-                  }
-                  if (!doNo.trim()) {
-                    showToast("error", "Please enter DO Number");
-                    return;
-                  }
-                  setCurrentStep(3);
-                }}
-              >
-                <span>Continue to Invoice Details</span>
-                <ChevronRight size={16} />
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* ============================================================= */}
-        {/* PAGE 3: MULTIPLE INVOICE DETAILS                             */}
-        {/* ============================================================= */}
-        {currentStep === 3 && (
-          <div className="indus-card">
-            <div className="indus-card-header">
-              <div>
-                <h3>
-                  <FileText size={18} style={{ color: "#059669" }} />
-                  <span>Page 3: Invoice & Lifting Dispatch Details</span>
-                </h3>
-                <p>Fill in Qty Lifted, UOM, Rate/Unit, Invoice Value, Vehicle & Buyer. You can add multiple invoices.</p>
-              </div>
-              <span className="indus-section-badge">STEP 3 OF 4</span>
-            </div>
-
-            {/* LIVE CALCULATION STRIP */}
-            <div className="indus-calc-display">
-              <div>
-                <div className="indus-calc-title">Total Lifting Summary Across All Invoices</div>
-                <div className="indus-calc-sub">
-                  Total Invoices: <strong>{invoicesList.length}</strong> | Total Qty: <strong>{totalQtyLifted.toFixed(2)} MT</strong>
-                </div>
-              </div>
-              <div style={{ textAlign: "right" }}>
-                <div style={{ fontSize: "11px", fontWeight: "700", color: "#64748b", textTransform: "uppercase" }}>Total Invoice Value (Excl. Tax)</div>
-                <div className="indus-calc-number">₹{totalInvoiceVal.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
-              </div>
-            </div>
-
-            {/* DYNAMIC MULTIPLE INVOICES LIST */}
-            {invoicesList.map((inv, idx) => (
-              <div key={inv.id} className="indus-dynamic-card">
-                <div className="indus-dynamic-card-header">
-                  <span className="indus-dynamic-badge">Invoice #{idx + 1}</span>
-                  {invoicesList.length > 1 && (
-                    <button
-                      type="button"
-                      onClick={() => removeInvoice(inv.id)}
-                      className="indus-btn-delete-row"
-                      title="Delete this invoice"
-                    >
-                      <Trash2 size={13} />
-                      <span>Remove Invoice</span>
-                    </button>
+                  {entrySelfie ? (
+                    <div className="indus-camera-preview">
+                      <img src={entrySelfie} alt="Entry Selfie" />
+                      <button
+                        type="button"
+                        onClick={() => startCamera("entry")}
+                        className="btn-camera-retake"
+                      >
+                        <RotateCcw size={12} />
+                        <span>Retake Selfie</span>
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="indus-camera-placeholder">
+                      <div style={{ width: "48px", height: "48px", borderRadius: "50%", background: "#ecfdf5", color: "#059669", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 12px" }}>
+                        <Camera size={24} />
+                      </div>
+                      <div style={{ fontSize: "14px", fontWeight: "800", color: "#0f172a" }}>Live Entry Selfie Required</div>
+                      <div style={{ fontSize: "12px", color: "#64748b", margin: "4px 0 16px" }}>
+                        Camera permission is required. Geofence coordinates will be locked with the selfie.
+                      </div>
+                      <button
+                        type="button"
+                        className="indus-btn-primary"
+                        onClick={() => startCamera("entry")}
+                      >
+                        <Camera size={16} />
+                        <span>Open Camera & Punch Entry</span>
+                      </button>
+                    </div>
                   )}
                 </div>
 
-                <div className="indus-grid-3">
-                  <div className="indus-field">
-                    <label>Invoice Number *</label>
-                    <input
-                      type="text"
-                      value={inv.invoiceNo}
-                      onChange={e => updateInvoice(inv.id, "invoiceNo", e.target.value.toUpperCase())}
-                      placeholder="e.g. INV-INDUS-2026-081"
-                      className="indus-input no-icon"
-                      style={{ fontWeight: "700", color: "#059669" }}
-                    />
+                <div className="indus-footer-actions">
+                  <div style={{ fontSize: "12px", color: entrySelfie ? "#059669" : "#dc2626", fontWeight: "600" }}>
+                    {entrySelfie ? "✓ Entry selfie captured. You can now proceed to DO Details." : "⚠️ Live selfie is mandatory to continue."}
                   </div>
 
-                  <div className="indus-field">
-                    <label>Invoice Date *</label>
-                    <input
-                      type="date"
-                      value={inv.invoiceDate}
-                      onChange={e => updateInvoice(inv.id, "invoiceDate", e.target.value)}
-                      className="indus-input no-icon"
-                    />
-                  </div>
-
-                  <div className="indus-field">
-                    <label>Transaction No. (UTR / Ref) *</label>
-                    <input
-                      type="text"
-                      value={inv.transactionNo}
-                      onChange={e => updateInvoice(inv.id, "transactionNo", e.target.value.toUpperCase())}
-                      placeholder="e.g. TXN9872145610"
-                      className="indus-input no-icon"
-                    />
-                  </div>
-
-                  <div className="indus-field">
-                    <label>Buyer / Vendor Name *</label>
-                    <input
-                      type="text"
-                      value={inv.buyerName}
-                      onChange={e => updateInvoice(inv.id, "buyerName", e.target.value)}
-                      placeholder="e.g. Green India Metal Recyclers Pvt Ltd"
-                      className="indus-input no-icon"
-                    />
-                  </div>
-
-                  <div className="indus-field">
-                    <label>Vehicle Number *</label>
-                    <input
-                      type="text"
-                      value={inv.vehicleNumber}
-                      onChange={e => updateInvoice(inv.id, "vehicleNumber", e.target.value.toUpperCase())}
-                      placeholder="e.g. DL 01 AB 1234"
-                      className="indus-input no-icon"
-                      style={{ fontWeight: "700", fontFamily: "monospace" }}
-                    />
-                  </div>
-
-                  <div className="indus-field">
-                    <label>Quantity Lifted *</label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      value={inv.qtyLifted}
-                      onChange={e => updateInvoice(inv.id, "qtyLifted", e.target.value)}
-                      placeholder="e.g. 18.5"
-                      className="indus-input no-icon"
-                      style={{ fontWeight: "700" }}
-                    />
-                  </div>
-
-                  <div className="indus-field">
-                    <label>Unit of Measurement (UOM) *</label>
-                    <select
-                      value={inv.uom}
-                      onChange={e => updateInvoice(inv.id, "uom", e.target.value)}
-                      className="indus-input no-icon"
-                    >
-                      <option value="MT">MT (Metric Tonnes)</option>
-                      <option value="KG">KG (Kilograms)</option>
-                      <option value="Nos">Nos (Number of units)</option>
-                      <option value="Lots">Lots (Bundle / Lot)</option>
-                    </select>
-                  </div>
-
-                  <div className="indus-field">
-                    <label>Rate / Unit (INR) *</label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      value={inv.ratePerUnit}
-                      onChange={e => updateInvoice(inv.id, "ratePerUnit", e.target.value)}
-                      placeholder="e.g. 42000"
-                      className="indus-input no-icon"
-                    />
-                  </div>
-
-                  <div className="indus-field">
-                    <label>Invoice Value (Excl. Tax) (INR) *</label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      value={inv.invoiceValue}
-                      onChange={e => updateInvoice(inv.id, "invoiceValue", e.target.value)}
-                      placeholder="Auto calculated"
-                      className="indus-input no-icon"
-                      style={{ background: "#f0fdf4", fontWeight: "800", color: "#065f46" }}
-                    />
-                  </div>
-                </div>
-              </div>
-            ))}
-
-            <button
-              type="button"
-              onClick={addInvoice}
-              className="indus-btn-add-more"
-            >
-              <Plus size={16} />
-              <span>+ Add Another Invoice</span>
-            </button>
-
-            <div className="indus-footer-actions">
-              <button
-                type="button"
-                className="indus-btn-secondary"
-                onClick={() => setCurrentStep(2)}
-              >
-                Back to DO Details
-              </button>
-
-              <button
-                type="button"
-                className="indus-btn-primary"
-                onClick={() => {
-                  if (invoicesList.some(inv => !inv.invoiceNo.trim())) {
-                    showToast("error", "Please provide Invoice Number for all invoices");
-                    return;
-                  }
-                  setCurrentStep(4);
-                }}
-              >
-                <span>Continue to Punch Out & Submit</span>
-                <ChevronRight size={16} />
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* ============================================================= */}
-        {/* PAGE 4: PUNCH OUT SELFIE & SUBMISSION                         */}
-        {/* ============================================================= */}
-        {currentStep === 4 && !submittedAudit && (
-          <div className="indus-card">
-            <div className="indus-card-header">
-              <div>
-                <h3>
-                  <Camera size={18} style={{ color: "#059669" }} />
-                  <span>Page 4: Punch Out Selfie & Final Verification</span>
-                </h3>
-                <p>Capture final mandatory Punch Out Selfie before issuing the official Gate-Pass.</p>
-              </div>
-              <span className="indus-section-badge">FINAL STEP</span>
-            </div>
-
-            {/* MANDATORY EXIT SELFIE */}
-            <div className="indus-camera-section">
-              <div className="indus-camera-header">
-                <div>
-                  <div className="indus-camera-title">
-                    <Camera size={16} style={{ color: "#059669" }} />
-                    <span>Mandatory Punch Out Selfie (Gate-Out Exit Punch) *</span>
-                  </div>
-                  <div className="indus-camera-sub">
-                    Selfie taken at site exit before vehicles depart with lifted scrap.
-                  </div>
-                </div>
-
-                {exitSelfie && (
-                  <span style={{
-                    fontSize: "11px",
-                    fontWeight: "700",
-                    padding: "4px 12px",
-                    borderRadius: "999px",
-                    background: "#ecfdf5",
-                    border: "1px solid #a7f3d0",
-                    color: "#059669",
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: "4px"
-                  }}>
-                    <Check size={13} /> Punch Out Captured
-                  </span>
-                )}
-              </div>
-
-              {exitSelfie ? (
-                <div className="indus-camera-preview">
-                  <img src={exitSelfie} alt="Punch Out Selfie" />
-                  <button
-                    type="button"
-                    onClick={() => startCamera("exit")}
-                    className="btn-camera-retake"
-                  >
-                    <RotateCcw size={12} />
-                    <span>Retake Punch Out</span>
-                  </button>
-                </div>
-              ) : (
-                <div className="indus-camera-placeholder">
-                  <div style={{ width: "48px", height: "48px", borderRadius: "50%", background: "#ecfdf5", color: "#059669", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 12px" }}>
-                    <Camera size={24} />
-                  </div>
-                  <div style={{ fontSize: "14px", fontWeight: "800", color: "#0f172a" }}>Punch Out Selfie Required</div>
-                  <div style={{ fontSize: "12px", color: "#64748b", margin: "4px 0 16px" }}>
-                    Camera selfie with verified site exit timestamp is mandatory to submit audit report.
-                  </div>
                   <button
                     type="button"
                     className="indus-btn-primary"
-                    onClick={() => startCamera("exit")}
+                    onClick={() => {
+                      if (!auditorName.trim()) {
+                        showToast("error", "Please enter auditor full name");
+                        return;
+                      }
+                      if (!phone.trim()) {
+                        showToast("error", "Please enter phone number");
+                        return;
+                      }
+                      if (!entrySelfie) {
+                        showToast("error", "Mandatory Entry Live Selfie is required!");
+                        return;
+                      }
+                      setCurrentStep(2);
+                    }}
                   >
-                    <Camera size={16} />
-                    <span>Open Camera & Punch Out</span>
+                    <span>Continue to DO Details</span>
+                    <ChevronRight size={16} />
                   </button>
                 </div>
-              )}
-            </div>
-
-            {/* AUDIT SUMMARY MANIFEST CARD */}
-            <div className="indus-manifest-ticket">
-              <div style={{ fontSize: "13px", fontWeight: "800", color: "#059669", textTransform: "uppercase", borderBottom: "1.5px solid #e2e8f0", paddingBottom: "8px" }}>
-                Pre-Submission Verification Summary
               </div>
-              <div className="indus-ticket-grid">
-                <div><strong>Auditor:</strong> {auditorName} ({phone})</div>
-                <div><strong>Qualification / Blood Grp:</strong> {qualification} / {bloodGroup}</div>
-                <div><strong>DO Number:</strong> {doNo}</div>
-                <div><strong>Warehouse:</strong> {warehouseLocation}</div>
-                <div><strong>Equipment / Lots Count:</strong> {equipmentLots.length} items</div>
-                <div><strong>Total Invoices:</strong> {invoicesList.length} invoices</div>
-                <div><strong>Total Lifted Qty:</strong> {totalQtyLifted.toFixed(2)} MT</div>
-                <div><strong>Total Value:</strong> ₹{totalInvoiceVal.toLocaleString("en-IN")}</div>
+            )}
+
+            {/* ============================================================= */}
+            {/* PAGE 2: DO DETAILS & MULTIPLE EQUIPMENT / LOTS              */}
+            {/* ============================================================= */}
+            {currentStep === 2 && (
+              <div className="indus-card">
+                <div className="indus-card-header">
+                  <div>
+                    <h3>
+                      <Layers size={18} style={{ color: "#059669" }} />
+                      <span>Page 2: Delivery Order (DO) & Equipment / Lot Details</span>
+                    </h3>
+                    <p>Fill Delivery Order details and add all equipment categories or lots using the "+ Add More" button.</p>
+                  </div>
+                  <span className="indus-section-badge">STEP 2 OF 4</span>
+                </div>
+
+                {/* DO Top-Level Information */}
+                <div className="indus-grid-2" style={{ marginBottom: "24px" }}>
+                  <div className="indus-field">
+                    <label>Operational State *</label>
+                    <div className="indus-input-wrap">
+                      <MapPin size={15} className="indus-input-icon" />
+                      <select
+                        value={state}
+                        onChange={e => setState(e.target.value)}
+                        className="indus-input"
+                      >
+                        <option value="Delhi NCR">Delhi NCR</option>
+                        <option value="Haryana">Haryana</option>
+                        <option value="Uttar Pradesh">Uttar Pradesh</option>
+                        <option value="Punjab">Punjab</option>
+                        <option value="Rajasthan">Rajasthan</option>
+                        <option value="Maharashtra">Maharashtra</option>
+                        <option value="Gujarat">Gujarat</option>
+                        <option value="Karnataka">Karnataka</option>
+                        <option value="Tamil Nadu">Tamil Nadu</option>
+                        <option value="West Bengal">West Bengal</option>
+                        <option value="Other">Other Region</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="indus-field">
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                      <label>Warehouse Location *</label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (gpsData.locationName) {
+                            setWarehouseLocation(gpsData.locationName);
+                            showToast("success", "Auto-filled with live GPS address!");
+                          }
+                        }}
+                        style={{
+                          background: "transparent",
+                          border: "none",
+                          color: "#059669",
+                          fontSize: "11px",
+                          fontWeight: "700",
+                          cursor: "pointer",
+                          textDecoration: "underline",
+                          padding: 0
+                        }}
+                      >
+                        Use Live GPS Address
+                      </button>
+                    </div>
+                    <div className="indus-input-wrap">
+                      <Building size={15} className="indus-input-icon" />
+                      <input
+                        type="text"
+                        value={warehouseLocation}
+                        onChange={e => setWarehouseLocation(e.target.value)}
+                        placeholder="e.g. Indus Central Warehouse, Sector 62, Noida"
+                        className="indus-input"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="indus-field">
+                    <label>DO Number (Delivery Order No) *</label>
+                    <div className="indus-input-wrap">
+                      <FileText size={15} className="indus-input-icon" />
+                      <input
+                        type="text"
+                        value={doNo}
+                        onChange={e => setDoNo(e.target.value.toUpperCase())}
+                        placeholder="e.g. DO/INDUS/2026/094"
+                        className="indus-input"
+                        style={{ fontWeight: "700", color: "#059669" }}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="indus-field">
+                    <label>DO Date *</label>
+                    <div className="indus-input-wrap">
+                      <Calendar size={15} className="indus-input-icon" />
+                      <input
+                        type="date"
+                        value={doDate}
+                        onChange={e => setDoDate(e.target.value)}
+                        className="indus-input"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="indus-field">
+                    <label>Last Date of DO (Validity) *</label>
+                    <div className="indus-input-wrap">
+                      <Calendar size={15} className="indus-input-icon" />
+                      <input
+                        type="date"
+                        value={lastDeliveryDate}
+                        onChange={e => setLastDeliveryDate(e.target.value)}
+                        className="indus-input"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="indus-field">
+                    <label>Total DO Quantity *</label>
+                    <div className="indus-input-wrap">
+                      <input
+                        type="text"
+                        value={totalDoQuantity}
+                        onChange={e => setTotalDoQuantity(e.target.value)}
+                        placeholder="e.g. 75 MT or 25 Units"
+                        className="indus-input no-icon"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="indus-field">
+                    <label>10% Payment Clearance Date *</label>
+                    <div className="indus-input-wrap">
+                      <Calendar size={15} className="indus-input-icon" />
+                      <input
+                        type="date"
+                        value={tenPercentDate}
+                        onChange={e => setTenPercentDate(e.target.value)}
+                        className="indus-input"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="indus-field">
+                    <label>90% Payment Clearance Date *</label>
+                    <div className="indus-input-wrap">
+                      <Calendar size={15} className="indus-input-icon" />
+                      <input
+                        type="date"
+                        value={ninetyPercentDate}
+                        onChange={e => setNinetyPercentDate(e.target.value)}
+                        className="indus-input"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* DYNAMIC EQUIPMENT & LOTS WITH "+ ADD MORE" */}
+                <div style={{ borderTop: "1.5px solid #e2e8f0", paddingTop: "20px", marginTop: "10px" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "14px" }}>
+                    <div>
+                      <h4 style={{ margin: 0, fontSize: "14px", fontWeight: "800", color: "#0f172a" }}>
+                        Equipment Categories & Lots ({equipmentLots.length})
+                      </h4>
+                      <p style={{ margin: "2px 0 0", fontSize: "11.5px", color: "#64748b" }}>
+                        Add multiple equipment types, lot numbers, and auction records attached to this DO.
+                      </p>
+                    </div>
+                  </div>
+
+                  {equipmentLots.map((item, idx) => (
+                    <div key={item.id} className="indus-dynamic-card">
+                      <div className="indus-dynamic-card-header">
+                        <span className="indus-dynamic-badge">Equipment / Lot #{idx + 1}</span>
+                        {equipmentLots.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => removeEquipmentLot(item.id)}
+                            className="indus-btn-delete-row"
+                            title="Delete this equipment row"
+                          >
+                            <Trash2 size={13} />
+                            <span>Remove</span>
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="indus-grid-3">
+                        <div className="indus-field">
+                          <label>Equipment Category *</label>
+                          <select
+                            value={item.equipmentCategory}
+                            onChange={e => updateEquipmentLot(item.id, "equipmentCategory", e.target.value)}
+                            className="indus-input no-icon"
+                          >
+                            <option value="DG Set">DG Set (Diesel Generator)</option>
+                            <option value="Battery Bank (SMPS/VRLA)">Battery Bank (SMPS/VRLA)</option>
+                            <option value="Power Plant / Rectifier">Power Plant / Rectifier</option>
+                            <option value="Copper / Aluminum Cables">Copper / Aluminum Cables</option>
+                            <option value="Tower Structure Galvanized Steel">Tower Structure Galvanized Steel</option>
+                            <option value="Solar Panels & Inverter">Solar Panels & Inverter</option>
+                            <option value="Transformer / Stabilizer">Transformer / Stabilizer</option>
+                            <option value="Air Conditioner (AC) Units">Air Conditioner (AC) Units</option>
+                            <option value="Misc Telecom Scrap">Misc Telecom Electronic Scrap</option>
+                          </select>
+                        </div>
+
+                        <div className="indus-field">
+                          <label>Auction Number *</label>
+                          <input
+                            type="text"
+                            value={item.auctionNo}
+                            onChange={e => updateEquipmentLot(item.id, "auctionNo", e.target.value.toUpperCase())}
+                            placeholder="e.g. AUC/INDUS/2026/89"
+                            className="indus-input no-icon"
+                            style={{ fontFamily: "monospace" }}
+                          />
+                        </div>
+
+                        <div className="indus-field">
+                          <label>Lot Number *</label>
+                          <input
+                            type="text"
+                            value={item.lotNo}
+                            onChange={e => updateEquipmentLot(item.id, "lotNo", e.target.value.toUpperCase())}
+                            placeholder="e.g. LOT-DEL-901"
+                            className="indus-input no-icon"
+                            style={{ fontFamily: "monospace", fontWeight: "700", color: "#059669" }}
+                          />
+                        </div>
+
+                        <div className="indus-field">
+                          <label>Auction Date *</label>
+                          <input
+                            type="date"
+                            value={item.auctionDate}
+                            onChange={e => updateEquipmentLot(item.id, "auctionDate", e.target.value)}
+                            className="indus-input no-icon"
+                          />
+                        </div>
+
+                        <div className="indus-field indus-col-span-2">
+                          <label>Quantity / Description</label>
+                          <input
+                            type="text"
+                            value={item.lotQty}
+                            onChange={e => updateEquipmentLot(item.id, "lotQty", e.target.value)}
+                            placeholder="e.g. 2 Units (15 kVA Kirloskar) or approx 12.5 MT"
+                            className="indus-input no-icon"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+
+                  <button
+                    type="button"
+                    onClick={addEquipmentLot}
+                    className="indus-btn-add-more"
+                  >
+                    <Plus size={16} />
+                    <span>+ Add More Equipment / Lot</span>
+                  </button>
+                </div>
+
+                <div className="indus-footer-actions">
+                  <button
+                    type="button"
+                    className="indus-btn-secondary"
+                    onClick={() => setCurrentStep(1)}
+                  >
+                    Back to Auditor Details
+                  </button>
+
+                  <button
+                    type="button"
+                    className="indus-btn-primary"
+                    onClick={() => {
+                      if (!warehouseLocation.trim()) {
+                        showToast("error", "Please provide warehouse location");
+                        return;
+                      }
+                      if (!doNo.trim()) {
+                        showToast("error", "Please enter DO Number");
+                        return;
+                      }
+                      setCurrentStep(3);
+                    }}
+                  >
+                    <span>Continue to Invoice Details</span>
+                    <ChevronRight size={16} />
+                  </button>
+                </div>
               </div>
-            </div>
+            )}
 
-            <div className="indus-footer-actions">
-              <button
-                type="button"
-                className="indus-btn-secondary"
-                onClick={() => setCurrentStep(3)}
-              >
-                Back to Invoices
-              </button>
+            {/* ============================================================= */}
+            {/* PAGE 3: MULTIPLE INVOICE DETAILS                             */}
+            {/* ============================================================= */}
+            {currentStep === 3 && (
+              <div className="indus-card">
+                <div className="indus-card-header">
+                  <div>
+                    <h3>
+                      <FileText size={18} style={{ color: "#059669" }} />
+                      <span>Page 3: Invoice & Lifting Dispatch Details</span>
+                    </h3>
+                    <p>Fill in Qty Lifted, UOM, Rate/Unit, Invoice Value, Vehicle & Buyer. You can add multiple invoices.</p>
+                  </div>
+                  <span className="indus-section-badge">STEP 3 OF 4</span>
+                </div>
 
-              <button
-                type="button"
-                disabled={submitting || !exitSelfie}
-                className="indus-btn-primary"
-                onClick={handleSubmitAudit}
-              >
-                {submitting ? (
-                  <>
-                    <RefreshCw size={16} className="animate-spin" />
-                    <span>Submitting Indus Audit...</span>
-                  </>
-                ) : (
-                  <>
-                    <CheckCircle2 size={16} />
-                    <span>Submit Indus Report & Issue Gate-Pass</span>
-                  </>
+                {/* LIVE CALCULATION STRIP */}
+                <div className="indus-calc-display">
+                  <div>
+                    <div className="indus-calc-title">Total Lifting Summary Across All Invoices</div>
+                    <div className="indus-calc-sub">
+                      Total Invoices: <strong>{invoicesList.length}</strong> | Total Qty: <strong>{totalQtyLifted.toFixed(2)} MT</strong>
+                    </div>
+                  </div>
+                  <div style={{ textAlign: "right" }}>
+                    <div style={{ fontSize: "11px", fontWeight: "700", color: "#64748b", textTransform: "uppercase" }}>Total Invoice Value (Excl. Tax)</div>
+                    <div className="indus-calc-number">₹{totalInvoiceVal.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
+                  </div>
+                </div>
+
+                {/* DYNAMIC MULTIPLE INVOICES LIST */}
+                {invoicesList.map((inv, idx) => (
+                  <div key={inv.id} className="indus-dynamic-card">
+                    <div className="indus-dynamic-card-header">
+                      <span className="indus-dynamic-badge">Invoice #{idx + 1}</span>
+                      {invoicesList.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => removeInvoice(inv.id)}
+                          className="indus-btn-delete-row"
+                          title="Delete this invoice"
+                        >
+                          <Trash2 size={13} />
+                          <span>Remove Invoice</span>
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="indus-grid-3">
+                      <div className="indus-field">
+                        <label>Invoice Number *</label>
+                        <input
+                          type="text"
+                          value={inv.invoiceNo}
+                          onChange={e => updateInvoice(inv.id, "invoiceNo", e.target.value.toUpperCase())}
+                          placeholder="e.g. INV-INDUS-2026-081"
+                          className="indus-input no-icon"
+                          style={{ fontWeight: "700", color: "#059669" }}
+                        />
+                      </div>
+
+                      <div className="indus-field">
+                        <label>Invoice Date *</label>
+                        <input
+                          type="date"
+                          value={inv.invoiceDate}
+                          onChange={e => updateInvoice(inv.id, "invoiceDate", e.target.value)}
+                          className="indus-input no-icon"
+                        />
+                      </div>
+
+                      <div className="indus-field">
+                        <label>Transaction No. (UTR / Ref) *</label>
+                        <input
+                          type="text"
+                          value={inv.transactionNo}
+                          onChange={e => updateInvoice(inv.id, "transactionNo", e.target.value.toUpperCase())}
+                          placeholder="e.g. TXN9872145610"
+                          className="indus-input no-icon"
+                        />
+                      </div>
+
+                      <div className="indus-field">
+                        <label>Buyer / Vendor Name *</label>
+                        <input
+                          type="text"
+                          value={inv.buyerName}
+                          onChange={e => updateInvoice(inv.id, "buyerName", e.target.value)}
+                          placeholder="e.g. Green India Metal Recyclers Pvt Ltd"
+                          className="indus-input no-icon"
+                        />
+                      </div>
+
+                      <div className="indus-field">
+                        <label>Vehicle Number *</label>
+                        <input
+                          type="text"
+                          value={inv.vehicleNumber}
+                          onChange={e => updateInvoice(inv.id, "vehicleNumber", e.target.value.toUpperCase())}
+                          placeholder="e.g. DL 01 AB 1234"
+                          className="indus-input no-icon"
+                          style={{ fontWeight: "700", fontFamily: "monospace" }}
+                        />
+                      </div>
+
+                      <div className="indus-field">
+                        <label>Quantity Lifted *</label>
+                        <input
+                          type="number"
+                          step="0.01"
+                          value={inv.qtyLifted}
+                          onChange={e => updateInvoice(inv.id, "qtyLifted", e.target.value)}
+                          placeholder="e.g. 18.5"
+                          className="indus-input no-icon"
+                          style={{ fontWeight: "700" }}
+                        />
+                      </div>
+
+                      <div className="indus-field">
+                        <label>Unit of Measurement (UOM) *</label>
+                        <select
+                          value={inv.uom}
+                          onChange={e => updateInvoice(inv.id, "uom", e.target.value)}
+                          className="indus-input no-icon"
+                        >
+                          <option value="MT">MT (Metric Tonnes)</option>
+                          <option value="KG">KG (Kilograms)</option>
+                          <option value="Nos">Nos (Number of units)</option>
+                          <option value="Lots">Lots (Bundle / Lot)</option>
+                        </select>
+                      </div>
+
+                      <div className="indus-field">
+                        <label>Rate / Unit (INR) *</label>
+                        <input
+                          type="number"
+                          step="0.01"
+                          value={inv.ratePerUnit}
+                          onChange={e => updateInvoice(inv.id, "ratePerUnit", e.target.value)}
+                          placeholder="e.g. 42000"
+                          className="indus-input no-icon"
+                        />
+                      </div>
+
+                      <div className="indus-field">
+                        <label>Invoice Value (Excl. Tax) (INR) *</label>
+                        <input
+                          type="number"
+                          step="0.01"
+                          value={inv.invoiceValue}
+                          onChange={e => updateInvoice(inv.id, "invoiceValue", e.target.value)}
+                          placeholder="Auto calculated"
+                          className="indus-input no-icon"
+                          style={{ background: "#f0fdf4", fontWeight: "800", color: "#065f46" }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                ))}
+
+                <button
+                  type="button"
+                  onClick={addInvoice}
+                  className="indus-btn-add-more"
+                >
+                  <Plus size={16} />
+                  <span>+ Add Another Invoice</span>
+                </button>
+
+                <div className="indus-footer-actions">
+                  <button
+                    type="button"
+                    className="indus-btn-secondary"
+                    onClick={() => setCurrentStep(2)}
+                  >
+                    Back to DO Details
+                  </button>
+
+                  <button
+                    type="button"
+                    className="indus-btn-primary"
+                    onClick={() => {
+                      if (invoicesList.some(inv => !inv.invoiceNo.trim())) {
+                        showToast("error", "Please provide Invoice Number for all invoices");
+                        return;
+                      }
+                      setCurrentStep(4);
+                    }}
+                  >
+                    <span>Continue to Punch Out & Submit</span>
+                    <ChevronRight size={16} />
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* ============================================================= */}
+            {/* PAGE 4: PUNCH OUT SELFIE & SUBMISSION                         */}
+            {/* ============================================================= */}
+            {currentStep === 4 && !submittedAudit && (
+              <div className="indus-card">
+                <div className="indus-card-header">
+                  <div>
+                    <h3>
+                      <Camera size={18} style={{ color: "#059669" }} />
+                      <span>Page 4: Punch Out Selfie & Final Verification</span>
+                    </h3>
+                    <p>Capture final mandatory Punch Out Selfie and send to HQ Admin for confirmation.</p>
+                  </div>
+                  <span className="indus-section-badge">FINAL STEP</span>
+                </div>
+
+                {/* MANDATORY EXIT SELFIE */}
+                <div className="indus-camera-section">
+                  <div className="indus-camera-header">
+                    <div>
+                      <div className="indus-camera-title">
+                        <Camera size={16} style={{ color: "#059669" }} />
+                        <span>Mandatory Punch Out Selfie (Gate-Out Exit Punch) *</span>
+                      </div>
+                      <div className="indus-camera-sub">
+                        Selfie taken at site exit before vehicles depart with lifted scrap.
+                      </div>
+                    </div>
+
+                    {exitSelfie && (
+                      <span style={{
+                        fontSize: "11px",
+                        fontWeight: "700",
+                        padding: "4px 12px",
+                        borderRadius: "999px",
+                        background: "#ecfdf5",
+                        border: "1px solid #a7f3d0",
+                        color: "#059669",
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: "4px"
+                      }}>
+                        <Check size={13} /> Punch Out Captured
+                      </span>
+                    )}
+                  </div>
+
+                  {exitSelfie ? (
+                    <div className="indus-camera-preview">
+                      <img src={exitSelfie} alt="Punch Out Selfie" />
+                      <button
+                        type="button"
+                        onClick={() => startCamera("exit")}
+                        className="btn-camera-retake"
+                      >
+                        <RotateCcw size={12} />
+                        <span>Retake Punch Out</span>
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="indus-camera-placeholder">
+                      <div style={{ width: "48px", height: "48px", borderRadius: "50%", background: "#ecfdf5", color: "#059669", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 12px" }}>
+                        <Camera size={24} />
+                      </div>
+                      <div style={{ fontSize: "14px", fontWeight: "800", color: "#0f172a" }}>Punch Out Selfie Required</div>
+                      <div style={{ fontSize: "12px", color: "#64748b", margin: "4px 0 16px" }}>
+                        Camera selfie with verified site exit timestamp is mandatory to submit audit report.
+                      </div>
+                      <button
+                        type="button"
+                        className="indus-btn-primary"
+                        onClick={() => startCamera("exit")}
+                      >
+                        <Camera size={16} />
+                        <span>Open Camera & Punch Out</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {/* AUDIT SUMMARY MANIFEST CARD */}
+                <div className="indus-manifest-ticket">
+                  <div style={{ fontSize: "13px", fontWeight: "800", color: "#059669", textTransform: "uppercase", borderBottom: "1.5px solid #e2e8f0", paddingBottom: "8px" }}>
+                    Pre-Submission Verification Summary
+                  </div>
+                  <div className="indus-ticket-grid">
+                    <div><strong>Auditor:</strong> {auditorName} ({phone})</div>
+                    <div><strong>Qualification / Blood Grp:</strong> {qualification} / {bloodGroup}</div>
+                    <div><strong>DO Number:</strong> {doNo}</div>
+                    <div><strong>Warehouse:</strong> {warehouseLocation}</div>
+                    <div><strong>Equipment / Lots Count:</strong> {equipmentLots.length} items</div>
+                    <div><strong>Total Invoices:</strong> {invoicesList.length} invoices</div>
+                    <div><strong>Total Lifted Qty:</strong> {totalQtyLifted.toFixed(2)} MT</div>
+                    <div><strong>Total Value:</strong> ₹{totalInvoiceVal.toLocaleString("en-IN")}</div>
+                  </div>
+                </div>
+
+                <div className="indus-footer-actions">
+                  <button
+                    type="button"
+                    className="indus-btn-secondary"
+                    onClick={() => setCurrentStep(3)}
+                  >
+                    Back to Invoices
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={submitting || !exitSelfie}
+                    className="indus-btn-primary"
+                    onClick={handleSubmitAudit}
+                  >
+                    {submitting ? (
+                      <>
+                        <RefreshCw size={16} className="animate-spin" />
+                        <span>Submitting Indus Audit...</span>
+                      </>
+                    ) : (
+                      <>
+                        <CheckCircle2 size={16} />
+                        <span>Submit Audit for Admin Confirmation</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* ============================================================= */}
+            {/* POST-SUBMISSION: ADMIN CONFIRMATION GATE -> GATE-PASS         */}
+            {/* ============================================================= */}
+            {currentStep === 4 && submittedAudit && (() => {
+              const status = (submittedAudit.audit_status || "SUBMITTED").toUpperCase();
+              const isApproved = status === "APPROVED";
+              const isRejected = status === "REJECTED";
+
+              return (
+              <div className="indus-success-card">
+                <div
+                  className="indus-success-icon-wrap"
+                  style={{
+                    background: isApproved ? "#dcfce7" : isRejected ? "#fee2e2" : "#fef3c7",
+                    color: isApproved ? "#15803d" : isRejected ? "#dc2626" : "#d97706"
+                  }}
+                >
+                  {isApproved ? <CheckCircle2 size={36} /> : isRejected ? <AlertTriangle size={36} /> : <Clock size={36} />}
+                </div>
+
+                <div
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "6px",
+                    padding: "4px 12px",
+                    borderRadius: "999px",
+                    fontSize: "11px",
+                    fontWeight: "800",
+                    textTransform: "uppercase",
+                    letterSpacing: "0.5px",
+                    marginBottom: "10px",
+                    background: isApproved ? "#dcfce7" : isRejected ? "#fee2e2" : "#fef3c7",
+                    color: isApproved ? "#065f46" : isRejected ? "#991b1b" : "#92400e",
+                    border: isApproved ? "1px solid #86efac" : isRejected ? "1px solid #fca5a5" : "1px solid #fcd34d"
+                  }}
+                >
+                  {isApproved
+                    ? "✔ Confirmed by HQ Admin"
+                    : isRejected
+                    ? "✕ Rejected by HQ Admin"
+                    : "⏳ Waiting for HQ Admin Confirmation"}
+                </div>
+
+                <h2 style={{ fontSize: "24px", fontWeight: "900", color: "#0f172a", margin: "0 0 6px 0" }}>
+                  {isApproved
+                    ? "Indus Reports Gate-Pass Issued!"
+                    : isRejected
+                    ? "Audit Requires Correction"
+                    : "Audit Submitted • Pending Admin Approval"}
+                </h2>
+                <div style={{ fontSize: "14px", fontFamily: "monospace", color: isApproved ? "#059669" : isRejected ? "#dc2626" : "#b45309", fontWeight: "800" }}>
+                  {isApproved ? `OFFICIAL GATE-PASS NO: #IND-${submittedAudit.id}` : `AUDIT REFERENCE NO: #IND-${submittedAudit.id}`}
+                </div>
+                <p style={{ fontSize: "13px", color: "#475569", maxWidth: "560px", margin: "10px auto 0" }}>
+                  {isApproved
+                    ? "HQ Admin has verified and confirmed your audit. Your official Gate-Pass is now unlocked."
+                    : isRejected
+                    ? (submittedAudit.admin_remarks || "HQ Admin rejected this audit. Please review remarks and resubmit.")
+                    : "HQ Admin has received a notification to check and confirm your audit. Gate-Pass will unlock automatically once confirmed."}
+                </p>
+
+                {submittedAudit.admin_remarks && isApproved && (
+                  <div style={{ marginTop: "10px", fontSize: "12.5px", color: "#065f46", fontWeight: "700" }}>
+                    Admin Remarks: {submittedAudit.admin_remarks}
+                  </div>
                 )}
-              </button>
-            </div>
-          </div>
-        )}
 
-        {/* ============================================================= */}
-        {/* POST-SUBMISSION: GATE-PASS & WHATSAPP REPORT                 */}
-        {/* ============================================================= */}
-        {currentStep === 4 && submittedAudit && (
-          <div className="indus-success-card">
-            <div className="indus-success-icon-wrap">
-              <CheckCircle2 size={36} />
-            </div>
-            <h2 style={{ fontSize: "24px", fontWeight: "900", color: "#0f172a", margin: "0 0 6px 0" }}>
-              Indus Reports Gate-Pass Issued!
-            </h2>
-            <div style={{ fontSize: "14px", fontFamily: "monospace", color: "#059669", fontWeight: "800" }}>
-              OFFICIAL GATE-PASS NO: #IND-{submittedAudit.id}
-            </div>
-            <p style={{ fontSize: "13px", color: "#64748b", maxWidth: "560px", margin: "10px auto 0" }}>
-              Auditor biometric check-in, equipment lots, multiple invoices, and Punch Out selfie have been securely recorded in the central database.
-            </p>
+                {/* FULL MANIFEST BREAKDOWN */}
+                <div className="indus-manifest-ticket" style={{ background: "#ffffff", border: "1.5px solid #cbd5e1" }}>
+                  <div style={{ fontSize: "12px", fontWeight: "800", color: "#059669", textTransform: "uppercase", borderBottom: "1px solid #e2e8f0", paddingBottom: "8px" }}>
+                    Official Dispatch Summary:
+                  </div>
+                  <div className="indus-ticket-grid">
+                    <div><span style={{ color: "#64748b" }}>AUDITOR:</span> {auditorName} ({phone})</div>
+                    <div><span style={{ color: "#64748b" }}>WAREHOUSE:</span> {warehouseLocation}</div>
+                    <div><span style={{ color: "#64748b" }}>DO NUMBER:</span> {doNo}</div>
+                    <div><span style={{ color: "#64748b" }}>EQUIPMENT / LOTS:</span> {equipmentLots.length} Categories</div>
+                    <div><span style={{ color: "#64748b" }}>TOTAL INVOICES:</span> {invoicesList.length}</div>
+                    <div><span style={{ color: "#64748b" }}>TOTAL LIFTED:</span> {totalQtyLifted.toFixed(2)} MT</div>
+                    <div><span style={{ color: "#64748b" }}>TOTAL VALUE:</span> ₹{totalInvoiceVal.toLocaleString("en-IN")}</div>
+                    <div><span style={{ color: "#64748b" }}>ENTRY GPS:</span> {gpsData.locationName}</div>
+                  </div>
+                </div>
 
-            {/* FULL MANIFEST BREAKDOWN */}
-            <div className="indus-manifest-ticket" style={{ background: "#ffffff", border: "1.5px solid #cbd5e1" }}>
-              <div style={{ fontSize: "12px", fontWeight: "800", color: "#059669", textTransform: "uppercase", borderBottom: "1px solid #e2e8f0", paddingBottom: "8px" }}>
-                Official Dispatch Summary:
+                {/* ACTION BUTTONS */}
+                <div style={{ display: "flex", gap: "14px", justifyContent: "center", flexWrap: "wrap", marginTop: "24px" }}>
+                  {!isApproved && !isRejected && (
+                    <button
+                      type="button"
+                      className="indus-btn-primary"
+                      disabled={checkingStatus}
+                      onClick={() => checkSubmittedAuditStatus(submittedAudit.id, true)}
+                      style={{ background: "#073322", color: "#ffffff" }}
+                    >
+                      <RefreshCw size={16} className={checkingStatus ? "animate-spin" : ""} />
+                      <span>{checkingStatus ? "Checking Status..." : "Refresh Admin Approval Status"}</span>
+                    </button>
+                  )}
+
+                  {isApproved && (
+                    <button
+                      type="button"
+                      className="indus-btn-primary"
+                      onClick={() => {
+                        const message = `*INDUS SCRAP LIFTING DISPATCH REPORT*\nGate-Pass: #IND-${submittedAudit.id}\nAuditor: ${auditorName} (${phone})\nDO No: ${doNo}\nWarehouse: ${warehouseLocation}\nTotal Qty Lifted: ${totalQtyLifted.toFixed(2)} MT\nTotal Invoice Value: ₹${totalInvoiceVal.toLocaleString("en-IN")}\nStatus: ADMIN CONFIRMED & GATE-PASS ISSUED`;
+                        window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(message)}`, "_blank");
+                      }}
+                      style={{ background: "#25D366", color: "#ffffff" }}
+                    >
+                      <Share2 size={16} />
+                      <span>Share WhatsApp Gate-Pass</span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    className="indus-btn-secondary"
+                    onClick={() => {
+                      setSubmittedAudit(null);
+                      setEntrySelfie(null);
+                      setExitSelfie(null);
+                      setCurrentStep(1);
+                    }}
+                  >
+                    <RotateCcw size={15} />
+                    <span>Submit Another Indus Report</span>
+                  </button>
+                </div>
               </div>
-              <div className="indus-ticket-grid">
-                <div><span style={{ color: "#64748b" }}>AUDITOR:</span> {auditorName} ({phone})</div>
-                <div><span style={{ color: "#64748b" }}>WAREHOUSE:</span> {warehouseLocation}</div>
-                <div><span style={{ color: "#64748b" }}>DO NUMBER:</span> {doNo}</div>
-                <div><span style={{ color: "#64748b" }}>EQUIPMENT / LOTS:</span> {equipmentLots.length} Categories</div>
-                <div><span style={{ color: "#64748b" }}>TOTAL INVOICES:</span> {invoicesList.length}</div>
-                <div><span style={{ color: "#64748b" }}>TOTAL LIFTED:</span> {totalQtyLifted.toFixed(2)} MT</div>
-                <div><span style={{ color: "#64748b" }}>TOTAL VALUE:</span> ₹{totalInvoiceVal.toLocaleString("en-IN")}</div>
-                <div><span style={{ color: "#64748b" }}>ENTRY GPS:</span> {gpsData.locationName}</div>
-              </div>
-            </div>
-
-            {/* ACTION BUTTONS */}
-            <div style={{ display: "flex", gap: "14px", justifyContent: "center", flexWrap: "wrap", marginTop: "24px" }}>
-              <button
-                type="button"
-                className="indus-btn-primary"
-                onClick={() => {
-                  const message = `*INDUS SCRAP LIFTING DISPATCH REPORT*\nGate-Pass: #IND-${submittedAudit.id}\nAuditor: ${auditorName} (${phone})\nDO No: ${doNo}\nWarehouse: ${warehouseLocation}\nTotal Qty Lifted: ${totalQtyLifted.toFixed(2)} MT\nTotal Invoice Value: ₹${totalInvoiceVal.toLocaleString("en-IN")}\nStatus: VERIFIED & GATE-PASS ISSUED`;
-                  window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(message)}`, "_blank");
-                }}
-                style={{ background: "#25D366", color: "#ffffff" }}
-              >
-                <Share2 size={16} />
-                <span>Share WhatsApp Gate-Pass</span>
-              </button>
-
-              <button
-                type="button"
-                className="indus-btn-secondary"
-                onClick={() => {
-                  setSubmittedAudit(null);
-                  setEntrySelfie(null);
-                  setExitSelfie(null);
-                  setCurrentStep(1);
-                }}
-              >
-                <RotateCcw size={15} />
-                <span>Submit Another Indus Report</span>
-              </button>
-            </div>
-          </div>
-        )}
+              );
+            })()}
           </>
         )}
       </main>

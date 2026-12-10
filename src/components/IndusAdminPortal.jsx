@@ -134,6 +134,8 @@ export default function IndusAdminPortal({ currentUser, onLogout, onSwitchToAudi
 
   // Selected for Inspect / Review
   const [selectedAudit, setSelectedAudit] = useState(null);
+  const [dismissedPopupIds, setDismissedPopupIds] = useState([]);
+  const [confirmingPopupId, setConfirmingPopupId] = useState(null);
   const [selectedAuditor, setSelectedAuditor] = useState(null);
   const [reviewStatus, setReviewStatus] = useState("APPROVED");
   const [reviewRemarks, setReviewRemarks] = useState("");
@@ -150,6 +152,56 @@ export default function IndusAdminPortal({ currentUser, onLogout, onSwitchToAudi
   useEffect(() => {
     fetchData();
   }, [refreshKey]);
+
+  // Background polling every 10s so Admin gets real-time popup when an auditor completes an audit
+  useEffect(() => {
+    const interval = setInterval(async () => {
+      try {
+        const [overviewRes, auditsRes] = await Promise.all([
+          authFetch(`${API_BASE_URL}/indus/overview`),
+          authFetch(`${API_BASE_URL}/indus/audits`),
+        ]);
+        if (overviewRes.ok) {
+          const d = await overviewRes.json();
+          if (d.overview) setStats(d.overview);
+        }
+        if (auditsRes.ok) {
+          const d = await auditsRes.json();
+          if (d.audits) setAudits(d.audits);
+        }
+      } catch {
+        // Ignore transient polling errors
+      }
+    }, 10000);
+    return () => clearInterval(interval);
+  }, []);
+
+  // Quick Confirm from Admin Popup Notification
+  const handleQuickConfirmAudit = async (audit) => {
+    if (!audit?.id) return;
+    setConfirmingPopupId(audit.id);
+    try {
+      const res = await authFetch(`${API_BASE_URL}/indus/audits/${audit.id}/review`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          status: "APPROVED",
+          remarks: "Confirmed by HQ Admin — Official Gate-Pass Issued",
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        showToast("success", `Audit #IND-${audit.id} confirmed! Gate-Pass issued to ${audit.auditor_name}.`);
+        setRefreshKey((k) => k + 1);
+      } else {
+        showToast("error", data.message || "Failed to confirm audit");
+      }
+    } catch {
+      showToast("error", "Network error while confirming audit");
+    } finally {
+      setConfirmingPopupId(null);
+    }
+  };
 
   const fetchData = async () => {
     setLoading(true);
@@ -2064,6 +2116,157 @@ export default function IndusAdminPortal({ currentUser, onLogout, onSwitchToAudi
           </div>
         </div>
       )}
+      {/* =========================================================
+          LIVE ADMIN POPUP NOTIFICATION FOR COMPLETED AUDITS
+      ========================================================= */}
+      {(() => {
+        const pendingAudits = audits.filter(
+          (a) =>
+            (a.audit_status || "SUBMITTED").toUpperCase() === "SUBMITTED" &&
+            !dismissedPopupIds.includes(a.id)
+        );
+        if (pendingAudits.length === 0) return null;
+        const latestPending = pendingAudits[0];
+
+        return (
+          <div
+            style={{
+              position: "fixed",
+              bottom: "22px",
+              right: "22px",
+              zIndex: 9998,
+              width: "min(420px, calc(100vw - 28px))",
+              background: "#ffffff",
+              border: "2px solid #10b981",
+              borderRadius: "16px",
+              boxShadow: "0 20px 50px rgba(4, 32, 21, 0.28)",
+              overflow: "hidden"
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: "10px",
+                padding: "12px 16px",
+                background: "linear-gradient(135deg, #062c1e 0%, #0b4430 100%)",
+                color: "#ffffff"
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                <span
+                  style={{
+                    width: "9px",
+                    height: "9px",
+                    borderRadius: "999px",
+                    background: "#34d399",
+                    boxShadow: "0 0 8px #34d399"
+                  }}
+                />
+                <span style={{ fontSize: "12.5px", fontWeight: "800", letterSpacing: "0.3px" }}>
+                  Audit Completed &bull; Confirmation Required
+                </span>
+              </div>
+              <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                {pendingAudits.length > 1 && (
+                  <span style={{ fontSize: "10.5px", fontWeight: "800", background: "#10b981", color: "#042014", padding: "2px 8px", borderRadius: "999px" }}>
+                    {pendingAudits.length} Pending
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setDismissedPopupIds((prev) => [...prev, latestPending.id])}
+                  title="Dismiss notification"
+                  style={{
+                    background: "rgba(255,255,255,0.12)",
+                    border: "none",
+                    color: "#ffffff",
+                    width: "26px",
+                    height: "26px",
+                    borderRadius: "8px",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    cursor: "pointer"
+                  }}
+                >
+                  <X size={14} />
+                </button>
+              </div>
+            </div>
+
+            <div style={{ padding: "14px 16px", display: "flex", flexDirection: "column", gap: "10px" }}>
+              <div style={{ fontSize: "13.5px", fontWeight: "800", color: "#0f172a" }}>
+                {latestPending.auditor_name}{" "}
+                <span style={{ fontSize: "11.5px", fontFamily: "monospace", color: "#047857", background: "#ecfdf5", padding: "2px 7px", borderRadius: "6px" }}>
+                  {latestPending.employee_code}
+                </span>
+              </div>
+              <div style={{ fontSize: "12.5px", color: "#334155", lineHeight: 1.45 }}>
+                Completed audit <strong>#IND-{latestPending.id}</strong> at{" "}
+                <strong>{latestPending.warehouse_location || latestPending.site_name || "Indus Yard"}</strong>
+                {" • "}DO: <strong>{latestPending.do_no || "N/A"}</strong> ({latestPending.net_weight || 0} MT).
+                Please check &amp; confirm before Gate-Pass is issued.
+              </div>
+
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", marginTop: "4px" }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveTab("audits");
+                    setReviewStatus("APPROVED");
+                    setReviewRemarks(latestPending.admin_remarks || "");
+                    setSelectedAudit(latestPending);
+                  }}
+                  style={{
+                    flex: "1 1 130px",
+                    padding: "9px 12px",
+                    borderRadius: "9px",
+                    border: "1px solid #073322",
+                    background: "#ffffff",
+                    color: "#073322",
+                    fontSize: "12px",
+                    fontWeight: "800",
+                    cursor: "pointer",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    gap: "5px"
+                  }}
+                >
+                  <Eye size={14} />
+                  <span>Check Details</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={confirmingPopupId === latestPending.id}
+                  onClick={() => handleQuickConfirmAudit(latestPending)}
+                  style={{
+                    flex: "1 1 150px",
+                    padding: "9px 12px",
+                    borderRadius: "9px",
+                    border: "none",
+                    background: "#059669",
+                    color: "#ffffff",
+                    fontSize: "12px",
+                    fontWeight: "800",
+                    cursor: "pointer",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    gap: "5px"
+                  }}
+                >
+                  <CheckCircle2 size={14} />
+                  <span>{confirmingPopupId === latestPending.id ? "Confirming..." : "Confirm & Issue Gate-Pass"}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </PodLayout>
   );
 }
