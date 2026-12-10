@@ -980,29 +980,79 @@ export default function IndusAdminPortal({ currentUser, onLogout, onSwitchToAudi
                         </h4>
                       </div>
 
-                      <div className="audit-auditor-strip">
-                        <div className="auditor-avatar-mini">
-                          {audit.auditor_name?.substring(0, 2).toUpperCase() || "IN"}
-                        </div>
-                        <div className="auditor-details-block">
-                          <div className="auditor-name-row">
-                            <span className="auditor-name-text">{audit.auditor_name}</span>
-                            <span className="auditor-code-tag">{audit.employee_code}</span>
-                          </div>
-                          <div className="auditor-shift-time">
-                            <span className="shift-time-item">
-                              <Clock size={11} className="text-emerald-400" />
-                              <span>In: {new Date(audit.created_at).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}</span>
-                            </span>
-                            {audit.exit_time && (
+                      <div className="audit-auditor-strip" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: "10px" }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: "10px", minWidth: 0 }}>
+                          {audit.passport_photo ? (
+                            <img
+                              src={audit.passport_photo}
+                              alt="Passport"
+                              title="Click to preview Passport Photo"
+                              onClick={() => setPreviewImage({
+                                url: audit.passport_photo,
+                                title: `Passport Photo — ${audit.auditor_name}`,
+                                filename: `Passport_${audit.employee_code || audit.id}.jpg`
+                              })}
+                              style={{ width: "38px", height: "44px", objectFit: "cover", borderRadius: "8px", border: "1.5px solid #059669", cursor: "pointer", flexShrink: 0 }}
+                            />
+                          ) : (
+                            <div className="auditor-avatar-mini">
+                              {audit.auditor_name?.substring(0, 2).toUpperCase() || "IN"}
+                            </div>
+                          )}
+                          <div className="auditor-details-block">
+                            <div className="auditor-name-row">
+                              <span className="auditor-name-text">{audit.auditor_name}</span>
+                              <span className="auditor-code-tag">{audit.employee_code}</span>
+                            </div>
+                            <div className="auditor-shift-time" style={{ flexWrap: "wrap" }}>
                               <span className="shift-time-item">
-                                <span className="time-sep">•</span>
-                                <Clock size={11} className="text-blue-400" />
-                                <span>Out: {new Date(audit.exit_time).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}</span>
+                                <Clock size={11} className="text-emerald-400" />
+                                <span>In: {new Date(audit.created_at).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}</span>
                               </span>
-                            )}
+                              {audit.exit_time && (
+                                <span className="shift-time-item">
+                                  <span className="time-sep">•</span>
+                                  <Clock size={11} className="text-blue-400" />
+                                  <span>Out: {new Date(audit.exit_time).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}</span>
+                                </span>
+                              )}
+                              {(audit.phone || audit.blood_group || audit.qualification) && (
+                                <span className="shift-time-item" style={{ color: "#334155", fontWeight: 600 }}>
+                                  <span className="time-sep">•</span>
+                                  <span>{[audit.phone, audit.qualification, audit.blood_group].filter(Boolean).join(" • ")}</span>
+                                </span>
+                              )}
+                            </div>
                           </div>
                         </div>
+
+                        {audit.passport_photo && (
+                          <button
+                            type="button"
+                            onClick={() => handleDownloadPhoto(
+                              audit.passport_photo,
+                              `Passport_${audit.auditor_name || "Auditor"}_${audit.employee_code || audit.id}.jpg`
+                            )}
+                            title="Download Auditor Passport Photo"
+                            style={{
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: "5px",
+                              padding: "5px 10px",
+                              borderRadius: "8px",
+                              border: "1px solid #86efac",
+                              background: "#f0fdf4",
+                              color: "#065f46",
+                              fontSize: "11px",
+                              fontWeight: 700,
+                              cursor: "pointer",
+                              whiteSpace: "nowrap"
+                            }}
+                          >
+                            <Download size={12} />
+                            <span>Passport</span>
+                          </button>
+                        )}
                       </div>
 
                       {/* Scrap Metrics Banner */}
@@ -1908,158 +1958,373 @@ export default function IndusAdminPortal({ currentUser, onLogout, onSwitchToAudi
       )}
 
       {/* =========================================================
-          REVIEW AUDIT DECISION MODAL
+          REVIEW AUDIT DECISION MODAL (ALIGNED & COMPLETE DETAILS)
       ========================================================= */}
-      {selectedAudit && (
-        <div className="modal-backdrop">
-          <div className="modal-container review-modal" style={{ maxWidth: "600px" }}>
-            <div className="modal-header">
-              <div className="flex items-center gap-2">
-                <Truck size={18} className="text-emerald-400" />
-                <h3>Review Indus Scrap Dispatch #IND-{selectedAudit.id}</h3>
+      {selectedAudit && (() => {
+        let parsedLots = [];
+        let parsedInvoices = [];
+        try {
+          parsedLots = typeof selectedAudit.equipment_lots === "string"
+            ? JSON.parse(selectedAudit.equipment_lots || "[]")
+            : Array.isArray(selectedAudit.equipment_lots)
+            ? selectedAudit.equipment_lots
+            : [];
+        } catch { parsedLots = []; }
+        try {
+          parsedInvoices = typeof selectedAudit.invoices === "string"
+            ? JSON.parse(selectedAudit.invoices || "[]")
+            : Array.isArray(selectedAudit.invoices)
+            ? selectedAudit.invoices
+            : [];
+        } catch { parsedInvoices = []; }
+
+        return (
+        <div
+          className="modal-backdrop"
+          style={{
+            position: "fixed",
+            inset: 0,
+            background: "rgba(4, 24, 15, 0.65)",
+            backdropFilter: "blur(6px)",
+            zIndex: 9999,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: "16px"
+          }}
+          onClick={() => setSelectedAudit(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: "100%",
+              maxWidth: "880px",
+              background: "#ffffff",
+              borderRadius: "16px",
+              border: "1px solid #b8dcbe",
+              boxShadow: "0 24px 60px rgba(4, 24, 15, 0.28)",
+              overflow: "hidden",
+              display: "flex",
+              flexDirection: "column"
+            }}
+          >
+            {/* Modal Header */}
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: "12px",
+                padding: "16px 22px",
+                background: "#073322",
+                color: "#ffffff",
+                borderBottom: "1px solid #0b4a32"
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                <Truck size={20} style={{ color: "#34d399", flexShrink: 0 }} />
+                <div>
+                  <h3 style={{ margin: 0, fontSize: "16.5px", fontWeight: 800, color: "#ffffff" }}>
+                    Review &amp; Confirm Dispatch #IND-{selectedAudit.id}
+                  </h3>
+                  <span style={{ fontSize: "11.5px", color: "#a7f3d0", fontWeight: 600 }}>
+                    DO: {selectedAudit.do_no || selectedAudit.site_id || "N/A"} &bull; {selectedAudit.warehouse_location || selectedAudit.site_name || "Indus Yard"}
+                  </span>
+                </div>
               </div>
               <button
                 type="button"
-                className="btn-modal-close"
                 onClick={() => setSelectedAudit(null)}
+                aria-label="Close modal"
+                style={{
+                  width: "34px",
+                  height: "34px",
+                  borderRadius: "10px",
+                  border: "1px solid rgba(255,255,255,0.22)",
+                  background: "rgba(255,255,255,0.1)",
+                  color: "#ffffff",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  cursor: "pointer"
+                }}
               >
                 <X size={16} />
               </button>
             </div>
 
-            <div className="modal-body" style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-              {/* Summary Card */}
-              <div style={{ background: "#080e0a", padding: "14px", borderRadius: "8px", border: "1px solid #1a2c20" }}>
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px", fontSize: "12px" }}>
-                  <div>
-                    <span style={{ color: "#64748b", display: "block" }}>Warehouse Yard</span>
-                    <strong style={{ color: "#ffffff" }}>{selectedAudit.warehouse_location || selectedAudit.site_name}</strong>
+            {/* Modal Body */}
+            <div style={{ maxHeight: "72vh", overflowY: "auto", padding: "18px 22px", background: "#f8fcf9", display: "flex", flexDirection: "column", gap: "16px" }}>
+              {/* 1. Auditor Profile + Passport Photo Download */}
+              <div style={{ background: "#ffffff", padding: "16px", borderRadius: "12px", border: "1px solid #cce4d2", display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "16px" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: "14px", flex: "1 1 320px" }}>
+                  <div style={{ width: "68px", height: "80px", borderRadius: "10px", overflow: "hidden", border: "1.5px solid #86efac", background: "#f0fdf4", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                    {selectedAudit.passport_photo ? (
+                      <img
+                        src={selectedAudit.passport_photo}
+                        alt="Passport Photo"
+                        style={{ width: "100%", height: "100%", objectFit: "cover", cursor: "pointer" }}
+                        onClick={() => setPreviewImage({
+                          url: selectedAudit.passport_photo,
+                          title: `Passport Photo — ${selectedAudit.auditor_name}`,
+                          filename: `Passport_${selectedAudit.employee_code || selectedAudit.id}.jpg`
+                        })}
+                      />
+                    ) : (
+                      <span style={{ fontSize: "10.5px", fontWeight: 700, color: "#64748b", textAlign: "center", padding: "4px" }}>No Passport Photo</span>
+                    )}
                   </div>
-                  <div>
-                    <span style={{ color: "#64748b", display: "block" }}>DO Number</span>
-                    <strong style={{ color: "#34d399" }}>{selectedAudit.do_no || selectedAudit.site_id}</strong>
-                  </div>
-                  <div>
-                    <span style={{ color: "#64748b", display: "block" }}>Scrap Category</span>
-                    <strong style={{ color: "#ffffff" }}>{selectedAudit.asset_name || selectedAudit.scrap_category}</strong>
-                  </div>
-                  <div>
-                    <span style={{ color: "#64748b", display: "block" }}>Net Scrap Tonnage</span>
-                    <strong style={{ color: "#34d399", fontSize: "14px" }}>{selectedAudit.net_weight || 0} MT</strong>
-                  </div>
-                  <div>
-                    <span style={{ color: "#64748b", display: "block" }}>Vendor (Buyer)</span>
-                    <strong style={{ color: "#ffffff" }}>{selectedAudit.vendor_name || "N/A"}</strong>
-                  </div>
-                  <div>
-                    <span style={{ color: "#64748b", display: "block" }}>Vehicle / Slip No</span>
-                    <strong style={{ color: "#ffffff" }}>{selectedAudit.vehicle_number || "N/A"} • #{selectedAudit.weighbridge_slip_no || "-"}</strong>
-                  </div>
-                  {selectedAudit.phone && (
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: "8px 16px", flex: 1, fontSize: "12.5px" }}>
                     <div>
-                      <span style={{ color: "#64748b", display: "block" }}>Auditor Contact & Blood Group</span>
-                      <strong style={{ color: "#34d399" }}>{selectedAudit.phone} • {selectedAudit.blood_group || "O+"} ({selectedAudit.qualification || "Graduation"})</strong>
+                      <span style={{ fontSize: "10.5px", color: "#64748b", fontWeight: 700, textTransform: "uppercase", display: "block" }}>Auditor Name</span>
+                      <strong style={{ color: "#0f172a" }}>{selectedAudit.auditor_name || "N/A"}</strong>
                     </div>
-                  )}
-                  {selectedAudit.buyer_name && (
                     <div>
-                      <span style={{ color: "#64748b", display: "block" }}>Buyer & Lifted Qty</span>
-                      <strong style={{ color: "#ffffff" }}>{selectedAudit.buyer_name} • {selectedAudit.qty_lifted || selectedAudit.net_weight || 0} {selectedAudit.uom || "MT"}</strong>
+                      <span style={{ fontSize: "10.5px", color: "#64748b", fontWeight: 700, textTransform: "uppercase", display: "block" }}>Employee Code</span>
+                      <strong style={{ color: "#047857", fontFamily: "monospace" }}>{selectedAudit.employee_code || "N/A"}</strong>
                     </div>
-                  )}
+                    <div>
+                      <span style={{ fontSize: "10.5px", color: "#64748b", fontWeight: 700, textTransform: "uppercase", display: "block" }}>Phone Number</span>
+                      <strong style={{ color: "#0f172a" }}>{selectedAudit.phone || "Not Provided"}</strong>
+                    </div>
+                    <div>
+                      <span style={{ fontSize: "10.5px", color: "#64748b", fontWeight: 700, textTransform: "uppercase", display: "block" }}>Qualification / Blood</span>
+                      <strong style={{ color: "#0f172a" }}>{selectedAudit.qualification || "N/A"} &bull; {selectedAudit.blood_group || "N/A"}</strong>
+                    </div>
+                  </div>
+                </div>
+
+                {selectedAudit.passport_photo && (
+                  <button
+                    type="button"
+                    onClick={() => handleDownloadPhoto(
+                      selectedAudit.passport_photo,
+                      `Passport_${selectedAudit.auditor_name || "Auditor"}_${selectedAudit.employee_code || selectedAudit.id}.jpg`
+                    )}
+                    style={{
+                      padding: "9px 14px",
+                      borderRadius: "9px",
+                      border: "none",
+                      background: "#059669",
+                      color: "#ffffff",
+                      fontSize: "12px",
+                      fontWeight: 800,
+                      cursor: "pointer",
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: "6px",
+                      whiteSpace: "nowrap"
+                    }}
+                  >
+                    <Download size={14} />
+                    <span>Download Passport Photo</span>
+                  </button>
+                )}
+              </div>
+
+              {/* 2. Dispatch & DO Details Card */}
+              <div style={{ background: "#ffffff", padding: "16px", borderRadius: "12px", border: "1px solid #cce4d2" }}>
+                <div style={{ fontSize: "11.5px", fontWeight: 800, color: "#073322", textTransform: "uppercase", letterSpacing: "0.4px", marginBottom: "10px", borderBottom: "1px solid #eef6f0", paddingBottom: "6px" }}>
+                  Delivery Order (DO) &amp; Dispatch Details
+                </div>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: "12px", fontSize: "12.5px" }}>
+                  <div>
+                    <span style={{ fontSize: "10.5px", color: "#64748b", fontWeight: 700, display: "block" }}>State &amp; Warehouse Yard</span>
+                    <strong style={{ color: "#0f172a" }}>{selectedAudit.state || "India"} &bull; {selectedAudit.warehouse_location || selectedAudit.site_name || "N/A"}</strong>
+                  </div>
+                  <div>
+                    <span style={{ fontSize: "10.5px", color: "#64748b", fontWeight: 700, display: "block" }}>DO Number &amp; Date</span>
+                    <strong style={{ color: "#047857" }}>{selectedAudit.do_no || selectedAudit.site_id || "N/A"} {selectedAudit.do_date ? `(${selectedAudit.do_date})` : ""}</strong>
+                  </div>
+                  <div>
+                    <span style={{ fontSize: "10.5px", color: "#64748b", fontWeight: 700, display: "block" }}>Total DO Qty / Lifted</span>
+                    <strong style={{ color: "#0f172a" }}>{selectedAudit.total_quantity || "-"} / {selectedAudit.qty_lifted || selectedAudit.net_weight || 0} {selectedAudit.uom || "MT"}</strong>
+                  </div>
+                  <div>
+                    <span style={{ fontSize: "10.5px", color: "#64748b", fontWeight: 700, display: "block" }}>Scrap / Asset Category</span>
+                    <strong style={{ color: "#0f172a" }}>{selectedAudit.asset_name || selectedAudit.scrap_category || "Scrap"}</strong>
+                  </div>
+                  <div>
+                    <span style={{ fontSize: "10.5px", color: "#64748b", fontWeight: 700, display: "block" }}>Vendor / Buyer</span>
+                    <strong style={{ color: "#047857" }}>{selectedAudit.buyer_name || selectedAudit.vendor_name || "N/A"}</strong>
+                  </div>
+                  <div>
+                    <span style={{ fontSize: "10.5px", color: "#64748b", fontWeight: 700, display: "block" }}>Vehicle / Slip No</span>
+                    <strong style={{ color: "#0f172a" }}>{selectedAudit.vehicle_number || "N/A"} &bull; #{selectedAudit.weighbridge_slip_no || "-"}</strong>
+                  </div>
                 </div>
               </div>
 
-              {/* Photos Comparison */}
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
-                <div>
-                  <span style={{ fontSize: "11px", color: "#34d399", fontWeight: 700, display: "block", marginBottom: "4px" }}>Arrival Live Punch</span>
+              {/* 3. Equipment Lots & Invoices Filled by Auditor */}
+              {(parsedLots.length > 0 || parsedInvoices.length > 0) && (
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: "12px" }}>
+                  {parsedLots.length > 0 && (
+                    <div style={{ background: "#ffffff", padding: "14px", borderRadius: "12px", border: "1px solid #cce4d2" }}>
+                      <div style={{ fontSize: "11.5px", fontWeight: 800, color: "#073322", textTransform: "uppercase", marginBottom: "8px" }}>
+                        Equipment / Lots ({parsedLots.length})
+                      </div>
+                      <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+                        {parsedLots.map((lot, i) => (
+                          <div key={i} style={{ padding: "8px 10px", borderRadius: "8px", background: "#f0fdf4", border: "1px solid #dcfce7", fontSize: "12px", color: "#0f172a" }}>
+                            <strong>{lot.assetName || lot.category || "Scrap Lot"}</strong> &bull; Lot: {lot.lotNo || "-"} &bull; Qty: <strong>{lot.quantity || lot.totalQuantity || "-"}</strong>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {parsedInvoices.length > 0 && (
+                    <div style={{ background: "#ffffff", padding: "14px", borderRadius: "12px", border: "1px solid #cce4d2" }}>
+                      <div style={{ fontSize: "11.5px", fontWeight: 800, color: "#073322", textTransform: "uppercase", marginBottom: "8px" }}>
+                        Invoices ({parsedInvoices.length})
+                      </div>
+                      <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+                        {parsedInvoices.map((inv, i) => (
+                          <div key={i} style={{ padding: "8px 10px", borderRadius: "8px", background: "#f8fafc", border: "1px solid #e2e8f0", fontSize: "12px", color: "#0f172a" }}>
+                            <strong>#{inv.invoiceNo || "-"}</strong> &bull; {inv.buyerName || "Buyer"} &bull; {inv.qtyLifted || 0} {inv.uom || "MT"} &bull; ₹{Number(inv.invoiceValue || 0).toLocaleString("en-IN")}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* 4. Photos Comparison */}
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "12px" }}>
+                <div style={{ background: "#ffffff", padding: "12px", borderRadius: "12px", border: "1px solid #cce4d2" }}>
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "6px" }}>
+                    <span style={{ fontSize: "11.5px", color: "#047857", fontWeight: 800 }}>Arrival Live Punch</span>
+                    {selectedAudit.login_selfie && (
+                      <button
+                        type="button"
+                        onClick={() => handleDownloadPhoto(selectedAudit.login_selfie, `Arrival_${selectedAudit.employee_code}_${selectedAudit.id}.jpg`)}
+                        style={{ fontSize: "11px", fontWeight: 700, color: "#059669", background: "#ecfdf5", border: "1px solid #a7f3d0", borderRadius: "6px", padding: "2px 8px", cursor: "pointer" }}
+                      >
+                        Save
+                      </button>
+                    )}
+                  </div>
                   {selectedAudit.login_selfie ? (
-                    <img src={selectedAudit.login_selfie} alt="Arrival" style={{ width: "100%", height: "130px", objectFit: "cover", borderRadius: "8px", border: "1px solid #10b981" }} />
+                    <img src={selectedAudit.login_selfie} alt="Arrival" style={{ width: "100%", height: "145px", objectFit: "cover", borderRadius: "8px", border: "1px solid #86efac" }} />
                   ) : (
-                    <div style={{ height: "130px", background: "#0e1611", display: "flex", alignItems: "center", justifyContent: "center", borderRadius: "8px", color: "#64748b", fontSize: "12px" }}>No Entry Photo</div>
+                    <div style={{ height: "145px", background: "#f8fafc", display: "flex", alignItems: "center", justifyContent: "center", borderRadius: "8px", color: "#64748b", fontSize: "12px" }}>No Entry Photo</div>
                   )}
                 </div>
-                <div>
-                  <span style={{ fontSize: "11px", color: "#60a5fa", fontWeight: 700, display: "block", marginBottom: "4px" }}>Exit Gate-Out Live Punch</span>
+
+                <div style={{ background: "#ffffff", padding: "12px", borderRadius: "12px", border: "1px solid #cce4d2" }}>
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "6px" }}>
+                    <span style={{ fontSize: "11.5px", color: "#1d4ed8", fontWeight: 800 }}>Exit Gate-Out Live Punch</span>
+                    {selectedAudit.exit_selfie && (
+                      <button
+                        type="button"
+                        onClick={() => handleDownloadPhoto(selectedAudit.exit_selfie, `Exit_${selectedAudit.employee_code}_${selectedAudit.id}.jpg`)}
+                        style={{ fontSize: "11px", fontWeight: 700, color: "#1d4ed8", background: "#eff6ff", border: "1px solid #bfdbfe", borderRadius: "6px", padding: "2px 8px", cursor: "pointer" }}
+                      >
+                        Save
+                      </button>
+                    )}
+                  </div>
                   {selectedAudit.exit_selfie ? (
-                    <img src={selectedAudit.exit_selfie} alt="Exit" style={{ width: "100%", height: "130px", objectFit: "cover", borderRadius: "8px", border: "1px solid #3b82f6" }} />
+                    <img src={selectedAudit.exit_selfie} alt="Exit" style={{ width: "100%", height: "145px", objectFit: "cover", borderRadius: "8px", border: "1px solid #93c5fd" }} />
                   ) : (
-                    <div style={{ height: "130px", background: "#0e1611", display: "flex", alignItems: "center", justifyContent: "center", borderRadius: "8px", color: "#64748b", fontSize: "12px" }}>Pending Exit Photo</div>
+                    <div style={{ height: "145px", background: "#f8fafc", display: "flex", alignItems: "center", justifyContent: "center", borderRadius: "8px", color: "#64748b", fontSize: "12px" }}>Pending Exit Photo</div>
                   )}
                 </div>
               </div>
 
-              {/* Status Selector */}
-              <div>
-                <label style={{ fontSize: "12px", fontWeight: 700, color: "#ffffff", display: "block", marginBottom: "8px" }}>Sign-off Decision</label>
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
-                  <button
-                    type="button"
-                    onClick={() => setReviewStatus("APPROVED")}
-                    style={{
-                      padding: "10px",
-                      borderRadius: "8px",
-                      border: `2px solid ${reviewStatus === "APPROVED" ? "#10b981" : "#1a2c20"}`,
-                      background: reviewStatus === "APPROVED" ? "rgba(16, 185, 129, 0.2)" : "#0a110c",
-                      color: reviewStatus === "APPROVED" ? "#34d399" : "#94a3b8",
-                      fontWeight: 700,
-                      cursor: "pointer"
-                    }}
-                  >
-                    ✓ APPROVE DISPATCH
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setReviewStatus("REJECTED")}
-                    style={{
-                      padding: "10px",
-                      borderRadius: "8px",
-                      border: `2px solid ${reviewStatus === "REJECTED" ? "#ef4444" : "#1a2c20"}`,
-                      background: reviewStatus === "REJECTED" ? "rgba(239, 68, 68, 0.2)" : "#0a110c",
-                      color: reviewStatus === "REJECTED" ? "#fca5a5" : "#94a3b8",
-                      fontWeight: 700,
-                      cursor: "pointer"
-                    }}
-                  >
-                    ✕ REJECT DISPATCH
-                  </button>
+              {/* 5. Sign-off Decision & Remarks */}
+              <div style={{ background: "#ffffff", padding: "16px", borderRadius: "12px", border: "1px solid #cce4d2", display: "flex", flexDirection: "column", gap: "12px" }}>
+                <div>
+                  <label style={{ fontSize: "12px", fontWeight: 800, color: "#0f172a", display: "block", marginBottom: "8px" }}>Sign-off Decision</label>
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+                    <button
+                      type="button"
+                      onClick={() => setReviewStatus("APPROVED")}
+                      style={{
+                        padding: "10px",
+                        borderRadius: "10px",
+                        border: `2px solid ${reviewStatus === "APPROVED" ? "#059669" : "#cbd5e1"}`,
+                        background: reviewStatus === "APPROVED" ? "#d1fae5" : "#f8fafc",
+                        color: reviewStatus === "APPROVED" ? "#065f46" : "#475569",
+                        fontWeight: 800,
+                        fontSize: "12.5px",
+                        cursor: "pointer"
+                      }}
+                    >
+                      ✓ APPROVE DISPATCH
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setReviewStatus("REJECTED")}
+                      style={{
+                        padding: "10px",
+                        borderRadius: "10px",
+                        border: `2px solid ${reviewStatus === "REJECTED" ? "#dc2626" : "#cbd5e1"}`,
+                        background: reviewStatus === "REJECTED" ? "#fee2e2" : "#f8fafc",
+                        color: reviewStatus === "REJECTED" ? "#991b1b" : "#475569",
+                        fontWeight: 800,
+                        fontSize: "12.5px",
+                        cursor: "pointer"
+                      }}
+                    >
+                      ✕ REJECT DISPATCH
+                    </button>
+                  </div>
                 </div>
-              </div>
 
-              {/* Remarks Textarea */}
-              <div>
-                <label style={{ fontSize: "12px", fontWeight: 700, color: "#ffffff", display: "block", marginBottom: "6px" }}>Admin Sign-Off Remarks</label>
-                <textarea
-                  rows="3"
-                  value={reviewRemarks}
-                  onChange={(e) => setReviewRemarks(e.target.value)}
-                  placeholder="Enter review notes (e.g., Weighbridge slip and gate-pass verified with physical manifest)..."
-                  style={{ width: "100%", background: "#080e0a", border: "1px solid #1a2c20", borderRadius: "8px", padding: "10px", color: "#ffffff", fontSize: "12px" }}
-                />
+                <div>
+                  <label style={{ fontSize: "12px", fontWeight: 800, color: "#0f172a", display: "block", marginBottom: "6px" }}>Admin Sign-Off Remarks</label>
+                  <textarea
+                    rows="3"
+                    value={reviewRemarks}
+                    onChange={(e) => setReviewRemarks(e.target.value)}
+                    placeholder="Enter review notes (e.g., Weighbridge slip and gate-pass verified with physical manifest)..."
+                    style={{ width: "100%", background: "#f8fafc", border: "1.5px solid #cbd5e1", borderRadius: "10px", padding: "10px 12px", color: "#0f172a", fontSize: "12.5px", outline: "none" }}
+                  />
+                </div>
               </div>
             </div>
 
-            <div className="modal-footer" style={{ display: "flex", justifyContent: "flex-end", gap: "10px", padding: "14px 20px" }}>
+            {/* Modal Footer */}
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: "10px", padding: "14px 22px", background: "#ffffff", borderTop: "1px solid #e2efe5" }}>
               <button
                 type="button"
-                className="btn-modal-cancel"
                 onClick={() => setSelectedAudit(null)}
+                style={{
+                  padding: "9px 18px",
+                  borderRadius: "10px",
+                  border: "1px solid #cbd5e1",
+                  background: "#ffffff",
+                  color: "#334155",
+                  fontSize: "13px",
+                  fontWeight: 700,
+                  cursor: "pointer"
+                }}
               >
                 Cancel
               </button>
               <button
                 type="button"
-                className="btn-modal-submit"
                 onClick={handleReviewAudit}
-                style={{ background: reviewStatus === "APPROVED" ? "#10b981" : "#dc2626", color: "#ffffff", fontWeight: 800, padding: "8px 18px", borderRadius: "8px" }}
+                style={{
+                  padding: "9px 20px",
+                  borderRadius: "10px",
+                  border: "none",
+                  background: reviewStatus === "APPROVED" ? "#059669" : "#dc2626",
+                  color: "#ffffff",
+                  fontSize: "13px",
+                  fontWeight: 800,
+                  cursor: "pointer"
+                }}
               >
                 Confirm {reviewStatus}
               </button>
             </div>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* =========================================================
           HIGH-RES IMAGE PREVIEW MODAL
