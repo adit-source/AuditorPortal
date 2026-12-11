@@ -1,11 +1,12 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, lazy, Suspense } from "react";
 import { GoogleLogin, googleLogout } from "@react-oauth/google";
 import trcLogo from "./assets/trc-logo-dark.png";
-import TCPLAuditLanding from "./components/TCPLAuditLanding";
-import AdminPortal from "./components/AdminPortal";
-import IndusScrapLanding from "./components/IndusScrapLanding";
-import IndusAdminPortal from "./components/IndusAdminPortal";
 import { API_BASE_URL, authFetch, setAuthToken, clearAuthToken } from "./config";
+
+const TCPLAuditLanding = lazy(() => import("./components/TCPLAuditLanding"));
+const AdminPortal = lazy(() => import("./components/AdminPortal"));
+const IndusScrapLanding = lazy(() => import("./components/IndusScrapLanding"));
+const IndusAdminPortal = lazy(() => import("./components/IndusAdminPortal"));
 import {
   Shield,
   ShieldCheck,
@@ -130,24 +131,24 @@ function App() {
 
   const isLogin = page === "login";
 
-  // Check backend connection on mount (handles Render free-tier cold starts)
+  // Check backend connection on mount with fast failure detection
   useEffect(() => {
     let isMounted = true;
     const checkApi = async (retriesLeft = 1) => {
       try {
         const res = await fetch(`${API_BASE_URL}/health`, {
-          signal: AbortSignal.timeout(35000)
+          signal: AbortSignal.timeout(12000)
         });
         if (res.ok && isMounted) {
           setBackendStatus("online");
         } else if (retriesLeft > 0 && isMounted) {
-          setTimeout(() => checkApi(retriesLeft - 1), 3000);
+          setTimeout(() => checkApi(retriesLeft - 1), 1500);
         } else if (isMounted) {
           setBackendStatus("offline");
         }
       } catch {
         if (retriesLeft > 0 && isMounted) {
-          setTimeout(() => checkApi(retriesLeft - 1), 3000);
+          setTimeout(() => checkApi(retriesLeft - 1), 1500);
         } else if (isMounted) {
           setBackendStatus("offline");
         }
@@ -217,7 +218,8 @@ function App() {
       const response = await fetch(`${API_BASE_URL}/auth/google`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ credential })
+        body: JSON.stringify({ credential }),
+        signal: AbortSignal.timeout(20000)
       });
 
       const data = await response.json();
@@ -255,14 +257,8 @@ function App() {
           return;
         }
 
-        setAlertInfo({
-          type: "success",
-          message: data.message || "Google authentication verified! Launching workspace..."
-        });
         localStorage.setItem("auditor_session", JSON.stringify(data.user));
-        setTimeout(() => {
-          setCurrentUser(data.user);
-        }, 450);
+        setCurrentUser(data.user);
       } else {
         setAlertInfo({
           type: "error",
@@ -310,20 +306,15 @@ function App() {
           phone: profileCompletion.phone.trim(),
           assigned_state: profileCompletion.assigned_state,
           assigned_portal: profileCompletion.assigned_portal
-        })
+        }),
+        signal: AbortSignal.timeout(20000)
       });
       const data = await res.json();
       if (res.ok && data.user && data.token) {
         setAuthToken(data.token);
         localStorage.setItem("auditor_session", JSON.stringify(data.user));
         setProfileCompletion(null);
-        setAlertInfo({
-          type: "success",
-          message: data.message || "Profile completed! Launching portal..."
-        });
-        setTimeout(() => {
-          setCurrentUser(data.user);
-        }, 400);
+        setCurrentUser(data.user);
       } else {
         setProfileCompletion((prev) => ({
           ...prev,
@@ -360,20 +351,15 @@ function App() {
         body: JSON.stringify({
           linkToken: linkAccountModal.linkToken,
           password: linkAccountModal.password
-        })
+        }),
+        signal: AbortSignal.timeout(20000)
       });
       const data = await res.json();
       if (res.ok && data.user && data.token) {
         setAuthToken(data.token);
         localStorage.setItem("auditor_session", JSON.stringify(data.user));
         setLinkAccountModal(null);
-        setAlertInfo({
-          type: "success",
-          message: data.message || "Google account linked! Launching workspace..."
-        });
-        setTimeout(() => {
-          setCurrentUser(data.user);
-        }, 450);
+        setCurrentUser(data.user);
       } else {
         setLinkAccountModal((prev) => ({
           ...prev,
@@ -405,7 +391,8 @@ function App() {
           body: JSON.stringify({
             email: email.trim().toLowerCase(),
             password: password
-          })
+          }),
+          signal: AbortSignal.timeout(20000)
         });
 
         const data = await response.json();
@@ -414,26 +401,23 @@ function App() {
           if (data.token) {
             setAuthToken(data.token);
           }
-          setAlertInfo({
-            type: "success",
-            message: data.message || "Signed in successfully. Launching workspace..."
-          });
           if (rememberMe) {
             localStorage.setItem("auditor_session", JSON.stringify(data.user));
           }
-          setTimeout(() => {
-            setCurrentUser(data.user);
-          }, 600);
+          setCurrentUser(data.user);
         } else {
           setAlertInfo({
             type: "error",
             message: data.message || "Invalid credentials. Please verify your email and password."
           });
         }
-      } catch {
+      } catch (err) {
         setAlertInfo({
           type: "error",
-          message: "Unable to reach server. Please ensure backend is running."
+          message:
+            err?.name === "TimeoutError" || err?.name === "AbortError"
+              ? "Server took too long to respond. Please check backend/database status and retry."
+              : "Unable to reach server. Please ensure backend is running."
         });
       } finally {
         setLoading(false);
@@ -453,28 +437,39 @@ function App() {
           role: "Auditor",
           assigned_state: assignedState,
           assigned_portal: assignedPortal
-        })
+        }),
+        signal: AbortSignal.timeout(20000)
       });
 
       const data = await response.json();
 
       if (response.ok && data.user) {
-        setPage("login");
-        setPassword("");
-        setAlertInfo({
-          type: "success",
-          message: `Account created for ${assignedPortal === "INDUS" ? "Indus Towers Scrap Lifting" : "TCPL Packaging"}! Please sign in.`
-        });
+        setBackendStatus("online");
+        if (data.token) {
+          setAuthToken(data.token);
+          localStorage.setItem("auditor_session", JSON.stringify(data.user));
+          setCurrentUser(data.user);
+        } else {
+          setPage("login");
+          setPassword("");
+          setAlertInfo({
+            type: "success",
+            message: `Account created for ${assignedPortal === "INDUS" ? "Indus Towers Scrap Lifting" : "TCPL Packaging"}! Please sign in.`
+          });
+        }
       } else {
         setAlertInfo({
           type: "error",
           message: data.message || "Registration failed. Please check your information."
         });
       }
-    } catch {
+    } catch (err) {
       setAlertInfo({
         type: "error",
-        message: "Unable to connect to database. Please check backend server status."
+        message:
+          err?.name === "TimeoutError" || err?.name === "AbortError"
+            ? "Registration timed out waiting for server/database. Please check PostgreSQL and try again."
+            : "Unable to connect to database. Please check backend server status."
       });
     } finally {
       setLoading(false);
@@ -484,36 +479,47 @@ function App() {
   // If user is authenticated, route to appropriate portal based on assigned_portal and role
   if (currentUser) {
     const isIndus = (currentUser.assigned_portal || "").toUpperCase() === "INDUS";
+    const portalFallback = (
+      <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", background: "#080c09", color: "#34d399", fontWeight: 600, fontSize: "15px" }}>
+        Loading workspace...
+      </div>
+    );
 
     if (isIndus) {
       if (currentUser.role === "Admin") {
         if (!adminAuditorMode) {
           return (
-            <IndusAdminPortal
-              currentUser={currentUser}
-              onLogout={handleLogout}
-              onSwitchToAuditor={() => setAdminAuditorMode(true)}
-            />
+            <Suspense fallback={portalFallback}>
+              <IndusAdminPortal
+                currentUser={currentUser}
+                onLogout={handleLogout}
+                onSwitchToAuditor={() => setAdminAuditorMode(true)}
+              />
+            </Suspense>
           );
         } else {
           return (
-            <IndusScrapLanding
-              currentUser={currentUser}
-              onLogout={handleLogout}
-              isAdmin={true}
-              onSwitchToAdmin={() => setAdminAuditorMode(false)}
-            />
+            <Suspense fallback={portalFallback}>
+              <IndusScrapLanding
+                currentUser={currentUser}
+                onLogout={handleLogout}
+                isAdmin={true}
+                onSwitchToAdmin={() => setAdminAuditorMode(false)}
+              />
+            </Suspense>
           );
         }
       }
 
       return (
-        <IndusScrapLanding
-          currentUser={currentUser}
-          onLogout={handleLogout}
-          isAdmin={false}
-          onSwitchToAdmin={null}
-        />
+        <Suspense fallback={portalFallback}>
+          <IndusScrapLanding
+            currentUser={currentUser}
+            onLogout={handleLogout}
+            isAdmin={false}
+            onSwitchToAdmin={null}
+          />
+        </Suspense>
       );
     }
 
@@ -521,31 +527,37 @@ function App() {
     if (currentUser.role === "Admin") {
       if (!adminAuditorMode) {
         return (
-          <AdminPortal
-            currentUser={currentUser}
-            onLogout={handleLogout}
-            onSwitchToAuditor={() => setAdminAuditorMode(true)}
-          />
+          <Suspense fallback={portalFallback}>
+            <AdminPortal
+              currentUser={currentUser}
+              onLogout={handleLogout}
+              onSwitchToAuditor={() => setAdminAuditorMode(true)}
+            />
+          </Suspense>
         );
       } else {
         return (
-          <TCPLAuditLanding
-            currentUser={currentUser}
-            onLogout={handleLogout}
-            isAdmin={true}
-            onSwitchToAdmin={() => setAdminAuditorMode(false)}
-          />
+          <Suspense fallback={portalFallback}>
+            <TCPLAuditLanding
+              currentUser={currentUser}
+              onLogout={handleLogout}
+              isAdmin={true}
+              onSwitchToAdmin={() => setAdminAuditorMode(false)}
+            />
+          </Suspense>
         );
       }
     }
 
     return (
-      <TCPLAuditLanding
-        currentUser={currentUser}
-        onLogout={handleLogout}
-        isAdmin={false}
-        onSwitchToAdmin={null}
-      />
+      <Suspense fallback={portalFallback}>
+        <TCPLAuditLanding
+          currentUser={currentUser}
+          onLogout={handleLogout}
+          isAdmin={false}
+          onSwitchToAdmin={null}
+        />
+      </Suspense>
     );
   }
 
@@ -651,6 +663,10 @@ function App() {
               {backendStatus === "online" ? (
                 <span className="status-online">
                   <span className="dot-pulse-mini" /> Production Database Active
+                </span>
+              ) : backendStatus === "offline" ? (
+                <span style={{ color: "#f59e0b", fontWeight: 600 }}>
+                  Backend / DB Offline
                 </span>
               ) : (
                 <span className="status-checking">Connecting to Secure Server...</span>

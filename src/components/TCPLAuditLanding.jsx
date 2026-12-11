@@ -272,7 +272,8 @@ export default function TCPLAuditLanding({ currentUser, onLogout, isAdmin, onSwi
       const res = await fetch(
         `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1`,
         {
-          headers: { "Accept-Language": "en" }
+          headers: { "Accept-Language": "en" },
+          signal: AbortSignal.timeout(4000)
         }
       );
 
@@ -352,7 +353,8 @@ export default function TCPLAuditLanding({ currentUser, onLogout, isAdmin, onSwi
     try {
       // 2. Fallback: BigDataCloud Reverse Geocoding API
       const res2 = await fetch(
-        `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lng}&localityLanguage=en`
+        `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lng}&localityLanguage=en`,
+        { signal: AbortSignal.timeout(4000) }
       );
       if (res2.ok) {
         const data2 = await res2.json();
@@ -444,7 +446,7 @@ export default function TCPLAuditLanding({ currentUser, onLogout, isAdmin, onSwi
           });
           setGpsLocked(true);
         },
-        { enableHighAccuracy: true, timeout: 8000 }
+        { enableHighAccuracy: true, timeout: 4500, maximumAge: 60000 }
       );
     } else {
       const defaultSite = TCPL_SITES[selectedState]?.[0] || `TCPL Packaging Inspection Hub, ${selectedState}`;

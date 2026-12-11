@@ -246,7 +246,7 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
     try {
       const res = await fetch(
         `https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}&zoom=18&addressdetails=1`,
-        { headers: { "Accept-Language": "en" } }
+        { headers: { "Accept-Language": "en" }, signal: AbortSignal.timeout(4000) }
       );
       if (res.ok) {
         const data = await res.json();
@@ -269,7 +269,8 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
 
     try {
       const bdcRes = await fetch(
-        `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${latitude}&longitude=${longitude}&localityLanguage=en`
+        `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${latitude}&longitude=${longitude}&localityLanguage=en`,
+        { signal: AbortSignal.timeout(4000) }
       );
       if (bdcRes.ok) {
         const bdc = await bdcRes.json();
@@ -291,21 +292,28 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
   const refreshGPS = () => {
     const handleSuccess = async (pos) => {
       const { latitude, longitude, accuracy } = pos.coords;
-      const resolvedAddress = await resolveAddressFromCoords(latitude, longitude);
+      const nowTime = new Date().toLocaleTimeString();
+      // Publish coordinates immediately so UI does not stay blocked during reverse-geocoding
       setGpsData({
         lat: latitude,
         lng: longitude,
         accuracy: accuracy ? Math.round(accuracy) : null,
-        locationName: resolvedAddress,
-        timestamp: new Date().toLocaleTimeString()
+        locationName: `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`,
+        timestamp: nowTime
       });
       setIsResolvingGps(false);
+
+      const resolvedAddress = await resolveAddressFromCoords(latitude, longitude);
+      setGpsData((prev) => ({
+        ...prev,
+        locationName: resolvedAddress
+      }));
     };
 
     const handleFinalFailure = async (err) => {
       // Try IP-based approximate location if browser GPS failed
       try {
-        const ipRes = await fetch("https://ipapi.co/json/");
+        const ipRes = await fetch("https://ipapi.co/json/", { signal: AbortSignal.timeout(3500) });
         if (ipRes.ok) {
           const ipData = await ipRes.json();
           if (ipData && ipData.latitude && ipData.longitude) {
@@ -349,10 +357,10 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
         navigator.geolocation.getCurrentPosition(
           handleSuccess,
           handleFinalFailure,
-          { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 }
+          { enableHighAccuracy: false, timeout: 5000, maximumAge: 60000 }
         );
       },
-      { enableHighAccuracy: true, timeout: 8000, maximumAge: 30000 }
+      { enableHighAccuracy: true, timeout: 4500, maximumAge: 60000 }
     );
   };
 
