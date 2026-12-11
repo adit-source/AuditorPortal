@@ -110,6 +110,10 @@ function App() {
   const [linkAccountModal, setLinkAccountModal] = useState(null);
   const [linkSubmitting, setLinkSubmitting] = useState(false);
 
+  // Forgot / Reset Password Modal State
+  const [forgotModal, setForgotModal] = useState(null);
+  const [forgotSubmitting, setForgotSubmitting] = useState(false);
+
   useEffect(() => {
     const el = googleContainerRef.current;
     if (!el) return;
@@ -373,6 +377,128 @@ function App() {
       }));
     } finally {
       setLinkSubmitting(false);
+    }
+  };
+
+  // Forgot Password modal handlers (supports Email OTP + Admin-issued 6-digit reset code)
+  const openForgotModal = () => {
+    setForgotModal({
+      step: "request",
+      email: email.trim(),
+      code: "",
+      newPassword: "",
+      confirmPassword: "",
+      showNewPassword: false,
+      error: null,
+      info: null,
+      smtpMissing: false
+    });
+  };
+
+  const handleForgotSendCode = async (e) => {
+    e.preventDefault();
+    if (!forgotModal) return;
+    const cleanEmail = forgotModal.email.trim().toLowerCase();
+    if (!cleanEmail) {
+      setForgotModal((prev) => ({ ...prev, error: "Please enter your registered email address." }));
+      return;
+    }
+
+    setForgotSubmitting(true);
+    setForgotModal((prev) => ({ ...prev, error: null, info: null, smtpMissing: false }));
+    try {
+      const res = await fetch(`${API_BASE_URL}/auth/forgot-password`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: cleanEmail }),
+        signal: AbortSignal.timeout(20000)
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setForgotModal((prev) => ({
+          ...prev,
+          step: "verify",
+          email: cleanEmail,
+          info: data.message || "6-digit reset code sent! Check your email (expires in 15 minutes)."
+        }));
+      } else {
+        setForgotModal((prev) => ({
+          ...prev,
+          smtpMissing: data.smtpConfigured === false,
+          error: data.message || "Could not send reset code. You can also use an Admin reset code."
+        }));
+      }
+    } catch (err) {
+      setForgotModal((prev) => ({
+        ...prev,
+        error:
+          err?.name === "TimeoutError" || err?.name === "AbortError"
+            ? "Request timed out. Check backend connection and try again."
+            : "Unable to reach server. Please ensure backend is running."
+      }));
+    } finally {
+      setForgotSubmitting(false);
+    }
+  };
+
+  const handleResetPasswordSubmit = async (e) => {
+    e.preventDefault();
+    if (!forgotModal) return;
+    const cleanEmail = forgotModal.email.trim().toLowerCase();
+    const cleanCode = forgotModal.code.trim();
+
+    if (!cleanEmail || !/^\d{6}$/.test(cleanCode)) {
+      setForgotModal((prev) => ({ ...prev, error: "Enter your email and a valid 6-digit reset code." }));
+      return;
+    }
+    if (!forgotModal.newPassword || forgotModal.newPassword.length < 8) {
+      setForgotModal((prev) => ({ ...prev, error: "New password must be at least 8 characters." }));
+      return;
+    }
+    if (forgotModal.newPassword !== forgotModal.confirmPassword) {
+      setForgotModal((prev) => ({ ...prev, error: "Passwords do not match." }));
+      return;
+    }
+
+    setForgotSubmitting(true);
+    setForgotModal((prev) => ({ ...prev, error: null, info: null }));
+    try {
+      const res = await fetch(`${API_BASE_URL}/auth/reset-password`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: cleanEmail,
+          code: cleanCode,
+          newPassword: forgotModal.newPassword
+        }),
+        signal: AbortSignal.timeout(20000)
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setEmail(cleanEmail);
+        setPassword("");
+        setPage("login");
+        setForgotModal(null);
+        setAlertInfo({
+          type: "success",
+          message: data.message || "Password updated! Please sign in with your new password."
+        });
+      } else {
+        setForgotModal((prev) => ({
+          ...prev,
+          error: data.message || "Failed to reset password. Please verify your code."
+        }));
+      }
+    } catch (err) {
+      setForgotModal((prev) => ({
+        ...prev,
+        error:
+          err?.name === "TimeoutError" || err?.name === "AbortError"
+            ? "Request timed out. Please retry."
+            : "Unable to reach server while resetting password."
+      }));
+    } finally {
+      setForgotSubmitting(false);
     }
   };
 
@@ -852,12 +978,7 @@ function App() {
                   <button
                     type="button"
                     className="forgot-link"
-                    onClick={() =>
-                      setAlertInfo({
-                        type: "info",
-                        message: "Password reset link sent to your email."
-                      })
-                    }
+                    onClick={openForgotModal}
                   >
                     Forgot password?
                   </button>
@@ -1099,6 +1220,201 @@ function App() {
                 {linkSubmitting ? "Verifying & Linking..." : "Verify Password & Link Google"}
               </button>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* FORGOT / RESET PASSWORD MODAL (EMAIL OTP + ADMIN RESET CODE FALLBACK) */}
+      {forgotModal && (
+        <div className="modal-backdrop" onClick={() => setForgotModal(null)}>
+          <div className="google-modal-card" onClick={(e) => e.stopPropagation()}>
+            <div className="google-modal-header">
+              <div className="flex items-center gap-2">
+                <Lock size={20} className="text-emerald-400" />
+                <h3 className="font-bold text-white">
+                  {forgotModal.step === "request" ? "Reset Account Password" : "Enter Reset Code & New Password"}
+                </h3>
+              </div>
+              <button
+                type="button"
+                className="btn-close-modal"
+                onClick={() => setForgotModal(null)}
+                title="Close"
+              >
+                ✕
+              </button>
+            </div>
+
+            {forgotModal.step === "request" ? (
+              <form onSubmit={handleForgotSendCode} className="google-modal-body">
+                <p className="text-sm text-slate-300">
+                  Enter your registered email address to receive a 6-digit reset code, or use a one-time code issued by your HQ Admin.
+                </p>
+
+                {forgotModal.error && (
+                  <div className="alert-banner alert-error">
+                    <AlertTriangle size={16} />
+                    <span>{forgotModal.error}</span>
+                  </div>
+                )}
+
+                <div className="field">
+                  <label className="text-xs text-slate-300 mb-1 block">Registered Email Address</label>
+                  <input
+                    type="email"
+                    required
+                    placeholder="name@example.com"
+                    value={forgotModal.email}
+                    onChange={(e) => setForgotModal((prev) => ({ ...prev, email: e.target.value }))}
+                    className="tcpl-input"
+                  />
+                </div>
+
+                <button type="submit" className="btn-action-glow" disabled={forgotSubmitting}>
+                  {forgotSubmitting ? "Sending Code..." : "Send 6-Digit Email Code"}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    setForgotModal((prev) => ({
+                      ...prev,
+                      step: "verify",
+                      error: null,
+                      info: prev.smtpMissing
+                        ? "Enter the 6-digit reset code provided by your HQ Admin."
+                        : null
+                    }))
+                  }
+                  style={{
+                    background: "transparent",
+                    border: "1px solid rgba(52, 211, 153, 0.35)",
+                    color: "#34d399",
+                    padding: "9px 12px",
+                    borderRadius: "8px",
+                    fontSize: "12.5px",
+                    fontWeight: 600,
+                    cursor: "pointer",
+                    marginTop: "6px"
+                  }}
+                >
+                  {forgotModal.smtpMissing ? "Enter Admin Reset Code →" : "Already have a 6-digit reset code?"}
+                </button>
+              </form>
+            ) : (
+              <form onSubmit={handleResetPasswordSubmit} className="google-modal-body">
+                {forgotModal.info && (
+                  <div className="alert-banner alert-success" style={{ background: "rgba(16, 185, 129, 0.14)", borderColor: "#10b981", color: "#6ee7b7" }}>
+                    <CheckCircle size={16} />
+                    <span>{forgotModal.info}</span>
+                  </div>
+                )}
+
+                {forgotModal.error && (
+                  <div className="alert-banner alert-error">
+                    <AlertTriangle size={16} />
+                    <span>{forgotModal.error}</span>
+                  </div>
+                )}
+
+                <div className="field">
+                  <label className="text-xs text-slate-300 mb-1 block">Registered Email Address</label>
+                  <input
+                    type="email"
+                    required
+                    placeholder="name@example.com"
+                    value={forgotModal.email}
+                    onChange={(e) => setForgotModal((prev) => ({ ...prev, email: e.target.value }))}
+                    className="tcpl-input"
+                  />
+                </div>
+
+                <div className="field">
+                  <label className="text-xs text-slate-300 mb-1 block">6-Digit Reset Code</label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    required
+                    placeholder="e.g. 482910"
+                    value={forgotModal.code}
+                    onChange={(e) =>
+                      setForgotModal((prev) => ({ ...prev, code: e.target.value.replace(/\D/g, "").slice(0, 6) }))
+                    }
+                    className="tcpl-input"
+                    style={{ letterSpacing: "4px", fontWeight: 700 }}
+                  />
+                </div>
+
+                <div className="field">
+                  <label className="text-xs text-slate-300 mb-1 block">New Password (min 8 characters)</label>
+                  <div style={{ position: "relative" }}>
+                    <input
+                      type={forgotModal.showNewPassword ? "text" : "password"}
+                      required
+                      minLength={8}
+                      placeholder="Enter new password"
+                      value={forgotModal.newPassword}
+                      onChange={(e) => setForgotModal((prev) => ({ ...prev, newPassword: e.target.value }))}
+                      className="tcpl-input"
+                      style={{ paddingRight: "38px" }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setForgotModal((prev) => ({ ...prev, showNewPassword: !prev.showNewPassword }))
+                      }
+                      style={{
+                        position: "absolute",
+                        right: "10px",
+                        top: "50%",
+                        transform: "translateY(-50%)",
+                        background: "none",
+                        border: "none",
+                        color: "#94a3b8",
+                        cursor: "pointer"
+                      }}
+                      aria-label={forgotModal.showNewPassword ? "Hide password" : "Show password"}
+                    >
+                      {forgotModal.showNewPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="field">
+                  <label className="text-xs text-slate-300 mb-1 block">Confirm New Password</label>
+                  <input
+                    type={forgotModal.showNewPassword ? "text" : "password"}
+                    required
+                    minLength={8}
+                    placeholder="Re-enter new password"
+                    value={forgotModal.confirmPassword}
+                    onChange={(e) => setForgotModal((prev) => ({ ...prev, confirmPassword: e.target.value }))}
+                    className="tcpl-input"
+                  />
+                </div>
+
+                <button type="submit" className="btn-action-glow" disabled={forgotSubmitting}>
+                  {forgotSubmitting ? "Updating Password..." : "Update Password"}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setForgotModal((prev) => ({ ...prev, step: "request", error: null, info: null }))}
+                  style={{
+                    background: "transparent",
+                    border: "none",
+                    color: "#94a3b8",
+                    fontSize: "12px",
+                    cursor: "pointer",
+                    marginTop: "6px",
+                    textDecoration: "underline"
+                  }}
+                >
+                  ← Request a new email code
+                </button>
+              </form>
+            )}
           </div>
         </div>
       )}

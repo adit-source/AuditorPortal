@@ -32,7 +32,9 @@ import {
   Scale,
   Radio,
   FileText,
-  ArrowLeft
+  ArrowLeft,
+  KeyRound,
+  Copy
 } from "lucide-react";
 
 const INDIAN_STATES = [
@@ -131,6 +133,7 @@ export default function IndusAdminPortal({ currentUser, onLogout, onSwitchToAudi
   const [categoryFilter, setCategoryFilter] = useState("ALL");
   const [auditorSearch, setAuditorSearch] = useState("");
   const [auditorStateFilter, setAuditorStateFilter] = useState("ALL");
+  const [resetCodeModal, setResetCodeModal] = useState(null);
 
   // Selected for Inspect / Review
   const [selectedAudit, setSelectedAudit] = useState(null);
@@ -324,6 +327,28 @@ export default function IndusAdminPortal({ currentUser, onLogout, onSwitchToAudi
       }
     } catch {
       showToast("error", "Network error updating auditor status");
+    }
+  };
+
+  // Generate one-time 6-digit password reset code for an auditor
+  const handleGenerateResetCode = async (auditor) => {
+    try {
+      const res = await authFetch(`${API_BASE_URL}/admin/auditors/${auditor.id}/reset-code`, {
+        method: "POST"
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setResetCodeModal({
+          full_name: data.full_name || auditor.full_name,
+          email: data.email || auditor.email,
+          code: data.code,
+          expiresInMinutes: data.expiresInMinutes || 15
+        });
+      } else {
+        showToast("error", data.message || "Failed to generate reset code");
+      }
+    } catch {
+      showToast("error", "Network error generating reset code");
     }
   };
 
@@ -1381,6 +1406,15 @@ export default function IndusAdminPortal({ currentUser, onLogout, onSwitchToAudi
                                     <span>Activate</span>
                                   </button>
                                 )}
+
+                                <button
+                                  type="button"
+                                  className="btn-action-icon inspect"
+                                  onClick={() => handleGenerateResetCode(aud)}
+                                  title="Generate One-Time Password Reset Code"
+                                >
+                                  <KeyRound size={13} />
+                                </button>
 
                                 <button
                                   type="button"
@@ -2532,6 +2566,61 @@ export default function IndusAdminPortal({ currentUser, onLogout, onSwitchToAudi
           </div>
         );
       })()}
+
+      {/* ONE-TIME PASSWORD RESET CODE MODAL */}
+      {resetCodeModal && (
+        <div className="modal-backdrop" onClick={() => setResetCodeModal(null)}>
+          <div className="admin-modal-card max-w-sm" onClick={(e) => e.stopPropagation()}>
+            <div className="admin-modal-header">
+              <div className="flex items-center gap-2">
+                <KeyRound size={16} className="text-emerald-700" />
+                <h3 className="font-bold text-slate-900 text-sm">One-Time Password Reset Code</h3>
+              </div>
+              <button
+                type="button"
+                className="btn-close-modal"
+                onClick={() => setResetCodeModal(null)}
+                title="Close"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="admin-modal-body" style={{ textAlign: "center" }}>
+              <p className="text-xs text-slate-700 mb-2">
+                Share this 6-digit code with <strong>{resetCodeModal.full_name}</strong> ({resetCodeModal.email}):
+              </p>
+              <div style={{ fontSize: "28px", fontWeight: 800, letterSpacing: "6px", padding: "12px", background: "#ecfdf5", border: "1px solid #10b981", borderRadius: "10px", color: "#065f46", margin: "10px 0" }}>
+                {resetCodeModal.code}
+              </div>
+              <p className="text-xs text-slate-500">
+                Valid for {resetCodeModal.expiresInMinutes} minutes (single use). The auditor can enter this under &ldquo;Forgot password?&rdquo; on the login screen.
+              </p>
+            </div>
+
+            <div className="admin-modal-footer">
+              <button
+                type="button"
+                className="btn-cancel"
+                onClick={() => setResetCodeModal(null)}
+              >
+                Close
+              </button>
+              <button
+                type="button"
+                className="btn-action-glow"
+                onClick={() => {
+                  navigator.clipboard?.writeText(resetCodeModal.code);
+                  showToast("success", "Reset code copied to clipboard");
+                }}
+              >
+                <Copy size={14} />
+                <span>Copy Code</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </PodLayout>
   );
 }
