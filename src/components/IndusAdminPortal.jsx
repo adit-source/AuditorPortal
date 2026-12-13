@@ -2187,6 +2187,38 @@ export default function IndusAdminPortal({ currentUser, onLogout, onSwitchToAudi
                     <strong style={{ color: "#0f172a" }}>{selectedAudit.vehicle_number || "N/A"} &bull; #{selectedAudit.weighbridge_slip_no || "-"}</strong>
                   </div>
                 </div>
+
+                {selectedAudit.excel_file_data && (
+                  <div style={{ marginTop: "12px", padding: "10px 12px", borderRadius: "10px", background: "#ecfdf5", border: "1px solid #a7f3d0", display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "10px" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "12px", color: "#065f46", fontWeight: 700 }}>
+                      <FileText size={15} />
+                      <span>Official DO Document: {selectedAudit.excel_file_name || `DO_${selectedAudit.do_no || selectedAudit.id}`}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleDownloadPhoto(
+                        selectedAudit.excel_file_data,
+                        selectedAudit.excel_file_name || `DO_${selectedAudit.do_no || selectedAudit.id}`
+                      )}
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: "6px",
+                        padding: "6px 12px",
+                        borderRadius: "8px",
+                        border: "none",
+                        background: "#059669",
+                        color: "#ffffff",
+                        fontSize: "11.5px",
+                        fontWeight: 800,
+                        cursor: "pointer"
+                      }}
+                    >
+                      <Download size={13} />
+                      <span>Download DO Document</span>
+                    </button>
+                  </div>
+                )}
               </div>
 
               {/* 3. Equipment Lots & Invoices Filled by Auditor */}
@@ -2200,7 +2232,7 @@ export default function IndusAdminPortal({ currentUser, onLogout, onSwitchToAudi
                       <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
                         {parsedLots.map((lot, i) => (
                           <div key={i} style={{ padding: "8px 10px", borderRadius: "8px", background: "#f0fdf4", border: "1px solid #dcfce7", fontSize: "12px", color: "#0f172a" }}>
-                            <strong>{lot.assetName || lot.category || "Scrap Lot"}</strong> &bull; Lot: {lot.lotNo || "-"} &bull; Qty: <strong>{lot.quantity || lot.totalQuantity || "-"}</strong>
+                            <strong>{lot.equipmentCategory || lot.assetName || lot.category || "Scrap Lot"}</strong> &bull; Lot: {lot.lotNo || "-"} {lot.auctionNo ? `(${lot.auctionNo})` : ""} &bull; Qty: <strong>{lot.lotQty || lot.quantity || lot.totalQuantity || "-"}</strong>
                           </div>
                         ))}
                       </div>

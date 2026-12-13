@@ -27,10 +27,12 @@ import {
   Layers,
   Award,
   Droplet,
-  Image as ImageIcon
+  Image as ImageIcon,
+  Upload,
+  Lock
 } from "lucide-react";
 
-export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSwitchToAdmin }) {
+export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSwitchToAdmin, onProfileUpdated }) {
   // Live Clock
   const [currentTime, setCurrentTime] = useState(new Date());
 
@@ -50,13 +52,18 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
   const [punchingNow, setPunchingNow] = useState(false);
 
   // -------------------------------------------------------------
-  // 1. AUDITOR DETAILS (PAGE 1)
+  // 1. AUDITOR DETAILS (PAGE 1) — Saved once, live selfie on repeat visits
   // -------------------------------------------------------------
   const [auditorName, setAuditorName] = useState(() => currentUser?.full_name || "");
   const [phone, setPhone] = useState(() => currentUser?.phone || "");
-  const [qualification, setQualification] = useState("Graduation");
-  const [bloodGroup, setBloodGroup] = useState("O+");
-  const [passportPhoto, setPassportPhoto] = useState(null);
+  const [qualification, setQualification] = useState(() => currentUser?.qualification || "Graduation");
+  const [bloodGroup, setBloodGroup] = useState(() => currentUser?.blood_group || "O+");
+  const [passportPhoto, setPassportPhoto] = useState(() => currentUser?.passport_photo || null);
+  const [profileSaved, setProfileSaved] = useState(() =>
+    Boolean(currentUser?.full_name && currentUser?.phone && currentUser?.qualification && currentUser?.blood_group)
+  );
+  const [editingProfile, setEditingProfile] = useState(false);
+  const [savingProfile, setSavingProfile] = useState(false);
   const [entrySelfie, setEntrySelfie] = useState(null);
 
   // -------------------------------------------------------------
@@ -65,11 +72,24 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
   const [state, setState] = useState(() => currentUser?.assigned_state || "Delhi NCR");
   const [warehouseLocation, setWarehouseLocation] = useState("");
   const [doNo, setDoNo] = useState("");
-  const [doDate, setDoDate] = useState(() => new Date().toISOString().split("T")[0]);
-  const [lastDeliveryDate, setLastDeliveryDate] = useState(() => new Date().toISOString().split("T")[0]);
+  const [doDate, setDoDate] = useState("");
+  const [lastDeliveryDate, setLastDeliveryDate] = useState("");
   const [totalDoQuantity, setTotalDoQuantity] = useState("");
-  const [tenPercentDate, setTenPercentDate] = useState(() => new Date().toISOString().split("T")[0]);
-  const [ninetyPercentDate, setNinetyPercentDate] = useState(() => new Date().toISOString().split("T")[0]);
+  const [tenPercentDate, setTenPercentDate] = useState("");
+  const [ninetyPercentDate, setNinetyPercentDate] = useState("");
+
+  // DO & AL Document Upload + Auto-Extraction State
+  const [doDocument, setDoDocument] = useState(null); // { fileName, mimeType, fileData, extractionMethod, rawPreview }
+  const [doParsing, setDoParsing] = useState(false);
+  const [lockedDoFields, setLockedDoFields] = useState([]);
+  const [doParseMessage, setDoParseMessage] = useState(null);
+  const [showDoTextPreview, setShowDoTextPreview] = useState(false);
+
+  const [alDocument, setAlDocument] = useState(null); // { fileName, mimeType, fileData, extractionMethod, rawPreview }
+  const [alParsing, setAlParsing] = useState(false);
+  const [lockedAlFields, setLockedAlFields] = useState([]);
+  const [alParseMessage, setAlParseMessage] = useState(null);
+  const [showAlTextPreview, setShowAlTextPreview] = useState(false);
 
   // Multiple Equipment / Lots
   const [equipmentLots, setEquipmentLots] = useState([
@@ -308,6 +328,7 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
         ...prev,
         locationName: resolvedAddress
       }));
+      setWarehouseLocation((prev) => prev || resolvedAddress);
     };
 
     const handleFinalFailure = async (err) => {
@@ -318,13 +339,15 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
           const ipData = await ipRes.json();
           if (ipData && ipData.latitude && ipData.longitude) {
             const locParts = [ipData.city, ipData.region, ipData.postal].filter(Boolean);
+            const approxLoc = locParts.length > 0 ? `${locParts.join(", ")} (Approx)` : `${ipData.latitude}, ${ipData.longitude}`;
             setGpsData({
               lat: Number(ipData.latitude),
               lng: Number(ipData.longitude),
               accuracy: null,
-              locationName: locParts.length > 0 ? `${locParts.join(", ")} (Approx)` : `${ipData.latitude}, ${ipData.longitude}`,
+              locationName: approxLoc,
               timestamp: new Date().toLocaleTimeString()
             });
+            setWarehouseLocation((prev) => prev || approxLoc);
             setIsResolvingGps(false);
             return;
           }
@@ -620,6 +643,123 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
     reader.readAsDataURL(file);
   };
 
+  const isFieldLocked = (fieldName) => lockedDoFields.includes(fieldName) || lockedAlFields.includes(fieldName);
+
+  // Shared DO & AL Document Upload + Auto-Fill Handler
+  const handleDocumentUpload = (e, docType = "DO") => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (file.size > 20 * 1024 * 1024) {
+      showToast("error", `${docType} document must be 20 MB or smaller.`);
+      e.target.value = "";
+      return;
+    }
+
+    const isAl = docType === "AL";
+    const setParsing = isAl ? setAlParsing : setDoParsing;
+    const setMessage = isAl ? setAlParseMessage : setDoParseMessage;
+
+    const reader = new FileReader();
+    reader.onload = async () => {
+      const fileData = reader.result;
+      setParsing(true);
+      setMessage(null);
+      try {
+        const res = await authFetch(`${API_BASE_URL}/indus/parse-do`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            fileName: file.name,
+            mimeType: file.type,
+            fileData,
+            docType
+          }),
+          signal: AbortSignal.timeout(45000)
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          showToast("error", data.message || `Failed to read ${docType} document.`);
+          return;
+        }
+
+        const ext = data.extracted || {};
+        const locked = Array.isArray(data.lockedFields) ? data.lockedFields : [];
+
+        if (isAl) {
+          if (ext.tenPercentDate) setTenPercentDate(ext.tenPercentDate);
+          if (ext.ninetyPercentDate) setNinetyPercentDate(ext.ninetyPercentDate);
+          if (ext.state && !lockedDoFields.includes("state")) setState(ext.state);
+          if (ext.totalDoQuantity && !totalDoQuantity) setTotalDoQuantity(ext.totalDoQuantity);
+          if (Array.isArray(ext.equipmentLots) && ext.equipmentLots.length > 0 && !lockedDoFields.includes("equipmentLots")) {
+            setEquipmentLots(
+              ext.equipmentLots.map((lot, idx) => ({
+                id: Date.now() + idx,
+                equipmentCategory: lot.equipmentCategory || "Misc Telecom Scrap",
+                auctionNo: lot.auctionNo || "",
+                lotNo: lot.lotNo || "",
+                auctionDate: lot.auctionDate || "",
+                lotQty: lot.lotQty || ""
+              }))
+            );
+          }
+          setAlDocument({
+            fileName: file.name,
+            mimeType: file.type,
+            fileData,
+            extractionMethod: data.extractionMethod || "parsed",
+            rawPreview: data.rawPreview || ""
+          });
+          setLockedAlFields(locked);
+          setShowAlTextPreview(false);
+        } else {
+          if (ext.state) setState(ext.state);
+          if (ext.doNo) setDoNo(ext.doNo);
+          if (ext.doDate) setDoDate(ext.doDate);
+          if (ext.lastDeliveryDate) setLastDeliveryDate(ext.lastDeliveryDate);
+          if (ext.totalDoQuantity) setTotalDoQuantity(ext.totalDoQuantity);
+
+          if (Array.isArray(ext.equipmentLots) && ext.equipmentLots.length > 0) {
+            setEquipmentLots(
+              ext.equipmentLots.map((lot, idx) => ({
+                id: Date.now() + idx,
+                equipmentCategory: lot.equipmentCategory || "Misc Telecom Scrap",
+                auctionNo: lot.auctionNo || "",
+                lotNo: lot.lotNo || "",
+                auctionDate: lot.auctionDate || "",
+                lotQty: lot.lotQty || ""
+              }))
+            );
+          }
+
+          setDoDocument({
+            fileName: file.name,
+            mimeType: file.type,
+            fileData,
+            extractionMethod: data.extractionMethod || "parsed",
+            rawPreview: data.rawPreview || ""
+          });
+          setLockedDoFields(locked);
+          setShowDoTextPreview(false);
+        }
+
+        const msg =
+          locked.length > 0
+            ? `${docType} verified (${data.extractionMethod}): ${locked.length} field(s) auto-filled & locked.`
+            : `${docType} attached. No matching fields auto-detected — click "View Read Text" or fill manually.`;
+        setMessage({ type: locked.length > 0 ? "success" : "info", text: msg });
+        showToast(locked.length > 0 ? "success" : "info", msg);
+      } catch (err) {
+        console.error(`${docType} upload/parse error:`, err);
+        showToast("error", `Unable to read ${docType} document right now. Please check connection and retry.`);
+      } finally {
+        setParsing(false);
+        e.target.value = "";
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
   // Submit Audit to Backend
   const handleSubmitAudit = async () => {
     if (!exitSelfie) {
@@ -656,6 +796,8 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
       invoice_date: invoicesList[0]?.invoiceDate || "",
       buyer_name: invoicesList[0]?.buyerName || "",
       vehicle_number: invoicesList[0]?.vehicleNumber || "",
+      excel_file_data: doDocument?.fileData || null,
+      excel_file_name: doDocument?.fileName || null,
       exit_selfie: exitSelfie,
       exit_gps: gpsData.locationName
     };
@@ -1808,14 +1950,99 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
                   <div>
                     <h3>
                       <User size={18} style={{ color: "#059669" }} />
-                      <span>Page 1: Auditor Profile & Live Check-in</span>
+                      <span>
+                        {profileSaved && !editingProfile
+                          ? "Page 1: Quick Live Check-in"
+                          : "Page 1: Auditor Profile & Live Check-in"}
+                      </span>
                     </h3>
-                    <p>Enter personal details, qualification, blood group, passport photo, and capture mandatory Entry Live Selfie.</p>
+                    <p>
+                      {profileSaved && !editingProfile
+                        ? "Your auditor profile is already saved. Just capture your mandatory Entry Live Selfie to continue."
+                        : "Save your profile details once — future visits will only ask for your Live Entry Selfie."}
+                    </p>
                   </div>
                   <span className="indus-section-badge">STEP 1 OF 4</span>
                 </div>
 
-                <div className="indus-grid-2">
+                {profileSaved && !editingProfile ? (
+                  <div
+                    style={{
+                      display: "flex",
+                      flexWrap: "wrap",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: "16px",
+                      padding: "16px 18px",
+                      borderRadius: "12px",
+                      background: "#ecfdf5",
+                      border: "1.5px solid #a7f3d0",
+                      marginBottom: "18px"
+                    }}
+                  >
+                    <div style={{ display: "flex", alignItems: "center", gap: "14px" }}>
+                      {passportPhoto ? (
+                        <img
+                          src={passportPhoto}
+                          alt={auditorName}
+                          style={{
+                            width: "58px",
+                            height: "68px",
+                            objectFit: "cover",
+                            borderRadius: "8px",
+                            border: "1.5px solid #10b981"
+                          }}
+                        />
+                      ) : (
+                        <div
+                          style={{
+                            width: "54px",
+                            height: "54px",
+                            borderRadius: "50%",
+                            background: "#d1fae5",
+                            color: "#047857",
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            fontWeight: 800,
+                            fontSize: "18px"
+                          }}
+                        >
+                          {(auditorName || "A").charAt(0).toUpperCase()}
+                        </div>
+                      )}
+                      <div>
+                        <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                          <strong style={{ fontSize: "15px", color: "#064e3b" }}>{auditorName}</strong>
+                          <span style={{ fontSize: "11px", fontWeight: 800, padding: "2px 8px", borderRadius: "999px", background: "#10b981", color: "#ffffff" }}>
+                            ✓ Profile Saved
+                          </span>
+                        </div>
+                        <div style={{ fontSize: "12px", color: "#065f46", marginTop: "4px" }}>
+                          ID: <strong>{currentUser?.employee_code || "AUD-INDUS"}</strong> &bull; Phone: <strong>{phone}</strong> &bull; {qualification} &bull; Blood Group: <strong>{bloodGroup}</strong>
+                        </div>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setEditingProfile(true)}
+                      style={{
+                        padding: "7px 13px",
+                        borderRadius: "8px",
+                        border: "1px solid #059669",
+                        background: "#ffffff",
+                        color: "#047857",
+                        fontSize: "12px",
+                        fontWeight: 700,
+                        cursor: "pointer"
+                      }}
+                    >
+                      Edit Saved Details
+                    </button>
+                  </div>
+                ) : (
+                  <div className="indus-grid-2">
                   <div className="indus-field">
                     <label>Auditor Full Name *</label>
                     <div className="indus-input-wrap">
@@ -1922,9 +2149,9 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
                           Upload Official Auditor Photo
                         </div>
                         <div style={{ fontSize: "11.5px", color: "#64748b", marginBottom: "12px" }}>
-                          JPG, PNG or capture via webcam. Used for auditor badge and gate security clearance.
+                          JPG, PNG or capture via webcam. Saved once for future gate clearances.
                         </div>
-                        <div style={{ display: "flex", gap: "10px" }}>
+                        <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
                           <label style={{
                             display: "inline-flex",
                             alignItems: "center",
@@ -1961,11 +2188,33 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
                             <Camera size={13} />
                             <span>Take with Camera</span>
                           </button>
+                          {profileSaved && editingProfile && (
+                            <button
+                              type="button"
+                              onClick={() => setEditingProfile(false)}
+                              style={{
+                                display: "inline-flex",
+                                alignItems: "center",
+                                gap: "6px",
+                                background: "#f1f5f9",
+                                border: "1px solid #cbd5e1",
+                                padding: "6px 14px",
+                                borderRadius: "6px",
+                                fontSize: "12px",
+                                fontWeight: "700",
+                                cursor: "pointer",
+                                color: "#475569"
+                              }}
+                            >
+                              <span>Cancel Edit</span>
+                            </button>
+                          )}
                         </div>
                       </div>
                     </div>
                   </div>
                 </div>
+                )}
 
                 {/* MANDATORY ENTRY LIVE SELFIE */}
                 <div className="indus-camera-section">
@@ -2039,7 +2288,8 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
                   <button
                     type="button"
                     className="indus-btn-primary"
-                    onClick={() => {
+                    disabled={savingProfile}
+                    onClick={async () => {
                       if (!auditorName.trim()) {
                         showToast("error", "Please enter auditor full name");
                         return;
@@ -2052,10 +2302,39 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
                         showToast("error", "Mandatory Entry Live Selfie is required!");
                         return;
                       }
+
+                      if (!profileSaved || editingProfile) {
+                        setSavingProfile(true);
+                        try {
+                          const res = await authFetch(`${API_BASE_URL}/auth/profile`, {
+                            method: "PUT",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({
+                              full_name: auditorName.trim(),
+                              phone: phone.trim(),
+                              qualification,
+                              blood_group: bloodGroup,
+                              passport_photo: passportPhoto
+                            })
+                          });
+                          const data = await res.json();
+                          if (res.ok && data.success && data.user) {
+                            setProfileSaved(true);
+                            setEditingProfile(false);
+                            if (onProfileUpdated) onProfileUpdated(data.user);
+                            showToast("success", "Profile saved! Next time only your live selfie will be needed.");
+                          }
+                        } catch (err) {
+                          console.error("Save profile error:", err);
+                        } finally {
+                          setSavingProfile(false);
+                        }
+                      }
+
                       setCurrentStep(2);
                     }}
                   >
-                    <span>Continue to DO Details</span>
+                    <span>{savingProfile ? "Saving Profile..." : "Continue to DO Details"}</span>
                     <ChevronRight size={16} />
                   </button>
                 </div>
@@ -2071,23 +2350,236 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
                   <div>
                     <h3>
                       <Layers size={18} style={{ color: "#059669" }} />
-                      <span>Page 2: Delivery Order (DO) & Equipment / Lot Details</span>
+                      <span>Page 2: Upload Delivery Order (DO) &amp; Verified Details</span>
                     </h3>
-                    <p>Fill Delivery Order details and add all equipment categories or lots using the "+ Add More" button.</p>
+                    <p>Upload the official DO document first. Extracted DO details are auto-filled and locked to prevent wrong manual entries.</p>
                   </div>
                   <span className="indus-section-badge">STEP 2 OF 4</span>
                 </div>
 
+                {/* STEP 2A & 2B: DO + AL DOCUMENT UPLOADS */}
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(290px, 1fr))", gap: "14px", marginBottom: "22px" }}>
+                  {/* 2A: MANDATORY DO UPLOAD */}
+                  <div
+                    style={{
+                      background: doDocument ? "#ecfdf5" : "#f8fafc",
+                      border: `2px dashed ${doDocument ? "#10b981" : "#94a3b8"}`,
+                      borderRadius: "14px",
+                      padding: "16px"
+                    }}
+                  >
+                    <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "10px" }}>
+                      <div>
+                        <div style={{ display: "flex", alignItems: "center", gap: "7px", fontWeight: 800, fontSize: "13.5px", color: "#0f172a" }}>
+                          <Upload size={16} style={{ color: "#059669" }} />
+                          <span>{doDocument ? `DO: ${doDocument.fileName}` : "Step 2A: Upload DO Document *"}</span>
+                          {doDocument && (
+                            <span style={{ fontSize: "10.5px", padding: "2px 7px", borderRadius: "999px", background: "#d1fae5", color: "#065f46", fontWeight: 800 }}>
+                              ✓ {doDocument.extractionMethod?.toUpperCase()}
+                            </span>
+                          )}
+                        </div>
+                        <p style={{ margin: "4px 0 0", fontSize: "11.5px", color: "#475569" }}>
+                          {doParsing ? "Reading DO..." : "Fills & locks DO No, Dates, Qty & Lots (PDF/Excel/Photo)."}
+                        </p>
+                      </div>
+
+                      <label
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "6px",
+                          padding: "8px 14px",
+                          borderRadius: "9px",
+                          background: doParsing ? "#64748b" : "#059669",
+                          color: "#ffffff",
+                          fontSize: "12px",
+                          fontWeight: 700,
+                          cursor: doParsing ? "wait" : "pointer",
+                          whiteSpace: "nowrap"
+                        }}
+                      >
+                        <Upload size={14} />
+                        <span>{doParsing ? "Reading..." : doDocument ? "Re-upload DO" : "Upload DO"}</span>
+                        <input
+                          type="file"
+                          accept=".pdf,.xlsx,.xls,.csv,.jpg,.jpeg,.png,.webp"
+                          onChange={(e) => handleDocumentUpload(e, "DO")}
+                          disabled={doParsing}
+                          style={{ display: "none" }}
+                        />
+                      </label>
+                    </div>
+
+                    {doParseMessage && (
+                      <div
+                        style={{
+                          marginTop: "10px",
+                          padding: "8px 10px",
+                          borderRadius: "8px",
+                          fontSize: "11.5px",
+                          fontWeight: 600,
+                          background: doParseMessage.type === "success" ? "#d1fae5" : "#fef3c7",
+                          color: doParseMessage.type === "success" ? "#065f46" : "#92400e",
+                          display: "flex",
+                          flexWrap: "wrap",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          gap: "6px"
+                        }}
+                      >
+                        <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                          {doParseMessage.type === "success" ? <Lock size={13} /> : <AlertTriangle size={13} />}
+                          <span>{doParseMessage.text}</span>
+                        </div>
+                        {doDocument?.rawPreview && (
+                          <button
+                            type="button"
+                            onClick={() => setShowDoTextPreview((prev) => !prev)}
+                            style={{ background: "transparent", border: "none", color: "#047857", fontSize: "11px", fontWeight: 700, textDecoration: "underline", cursor: "pointer", padding: 0 }}
+                          >
+                            {showDoTextPreview ? "Hide Read Text" : "View Read Text"}
+                          </button>
+                        )}
+                      </div>
+                    )}
+
+                    {showDoTextPreview && doDocument?.rawPreview && (
+                      <pre style={{ marginTop: "8px", padding: "9px 10px", borderRadius: "8px", background: "#0f172a", color: "#e2e8f0", fontSize: "10.5px", lineHeight: 1.4, maxHeight: "140px", overflow: "auto", whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
+                        {doDocument.rawPreview}
+                      </pre>
+                    )}
+                  </div>
+
+                  {/* 2B: AL (ACCEPTANCE / ALLOTMENT LETTER) UPLOAD FOR 10% & 90% DATES */}
+                  <div
+                    style={{
+                      background: alDocument ? "#ecfdf5" : "#f8fafc",
+                      border: `2px dashed ${alDocument ? "#10b981" : "#cbd5e1"}`,
+                      borderRadius: "14px",
+                      padding: "16px"
+                    }}
+                  >
+                    <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "10px" }}>
+                      <div>
+                        <div style={{ display: "flex", alignItems: "center", gap: "7px", fontWeight: 800, fontSize: "13.5px", color: "#0f172a" }}>
+                          <Upload size={16} style={{ color: "#0284c7" }} />
+                          <span>{alDocument ? `AL: ${alDocument.fileName}` : "Step 2B: Upload AL Document (Optional)"}</span>
+                          {alDocument && (
+                            <span style={{ fontSize: "10.5px", padding: "2px 7px", borderRadius: "999px", background: "#dbeafe", color: "#1e40af", fontWeight: 800 }}>
+                              ✓ {alDocument.extractionMethod?.toUpperCase()}
+                            </span>
+                          )}
+                        </div>
+                        <p style={{ margin: "4px 0 0", fontSize: "11.5px", color: "#475569" }}>
+                          {alParsing ? "Reading AL..." : "Auto-fills 10% & 90% payment dates from Allotment/Acceptance Letter."}
+                        </p>
+                      </div>
+
+                      <label
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "6px",
+                          padding: "8px 14px",
+                          borderRadius: "9px",
+                          background: alParsing ? "#64748b" : "#0284c7",
+                          color: "#ffffff",
+                          fontSize: "12px",
+                          fontWeight: 700,
+                          cursor: alParsing ? "wait" : "pointer",
+                          whiteSpace: "nowrap"
+                        }}
+                      >
+                        <Upload size={14} />
+                        <span>{alParsing ? "Reading..." : alDocument ? "Re-upload AL" : "Upload AL"}</span>
+                        <input
+                          type="file"
+                          accept=".pdf,.xlsx,.xls,.csv,.jpg,.jpeg,.png,.webp"
+                          onChange={(e) => handleDocumentUpload(e, "AL")}
+                          disabled={alParsing}
+                          style={{ display: "none" }}
+                        />
+                      </label>
+                    </div>
+
+                    {alParseMessage && (
+                      <div
+                        style={{
+                          marginTop: "10px",
+                          padding: "8px 10px",
+                          borderRadius: "8px",
+                          fontSize: "11.5px",
+                          fontWeight: 600,
+                          background: alParseMessage.type === "success" ? "#dbeafe" : "#fef3c7",
+                          color: alParseMessage.type === "success" ? "#1e40af" : "#92400e",
+                          display: "flex",
+                          flexWrap: "wrap",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          gap: "6px"
+                        }}
+                      >
+                        <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                          {alParseMessage.type === "success" ? <Lock size={13} /> : <AlertTriangle size={13} />}
+                          <span>{alParseMessage.text}</span>
+                        </div>
+                        {alDocument?.rawPreview && (
+                          <button
+                            type="button"
+                            onClick={() => setShowAlTextPreview((prev) => !prev)}
+                            style={{ background: "transparent", border: "none", color: "#1d4ed8", fontSize: "11px", fontWeight: 700, textDecoration: "underline", cursor: "pointer", padding: 0 }}
+                          >
+                            {showAlTextPreview ? "Hide Read Text" : "View Read Text"}
+                          </button>
+                        )}
+                      </div>
+                    )}
+
+                    {showAlTextPreview && alDocument?.rawPreview && (
+                      <pre style={{ marginTop: "8px", padding: "9px 10px", borderRadius: "8px", background: "#0f172a", color: "#e2e8f0", fontSize: "10.5px", lineHeight: 1.4, maxHeight: "140px", overflow: "auto", whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
+                        {alDocument.rawPreview}
+                      </pre>
+                    )}
+                  </div>
+                </div>
+
+                {!doDocument && (
+                  <div
+                    style={{
+                      padding: "12px 14px",
+                      borderRadius: "10px",
+                      background: "#fef3c7",
+                      border: "1px solid #f59e0b",
+                      color: "#92400e",
+                      fontSize: "12.5px",
+                      fontWeight: 700,
+                      marginBottom: "18px",
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "8px"
+                    }}
+                  >
+                    <Lock size={15} />
+                    <span>Upload the DO document above first to auto-fill and unlock the DO form.</span>
+                  </div>
+                )}
+
                 {/* DO Top-Level Information */}
-                <div className="indus-grid-2" style={{ marginBottom: "24px" }}>
+                <div className="indus-grid-2" style={{ marginBottom: "24px", opacity: doDocument ? 1 : 0.55, pointerEvents: doDocument ? "auto" : "none" }}>
                   <div className="indus-field">
-                    <label>Operational State *</label>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                      <label>Operational State *</label>
+                      {isFieldLocked("state") && <span style={{ fontSize: "10.5px", color: "#059669", fontWeight: 700 }}>🔒 Locked from DO</span>}
+                    </div>
                     <div className="indus-input-wrap">
                       <MapPin size={15} className="indus-input-icon" />
                       <select
                         value={state}
                         onChange={e => setState(e.target.value)}
+                        disabled={isFieldLocked("state")}
                         className="indus-input"
+                        style={isFieldLocked("state") ? { background: "#f1f5f9", cursor: "not-allowed" } : undefined}
                       >
                         <option value="Delhi NCR">Delhi NCR</option>
                         <option value="Haryana">Haryana</option>
@@ -2107,27 +2599,31 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
                   <div className="indus-field">
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                       <label>Warehouse Location *</label>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (gpsData.locationName) {
-                            setWarehouseLocation(gpsData.locationName);
-                            showToast("success", "Auto-filled with live GPS address!");
-                          }
-                        }}
-                        style={{
-                          background: "transparent",
-                          border: "none",
-                          color: "#059669",
-                          fontSize: "11px",
-                          fontWeight: "700",
-                          cursor: "pointer",
-                          textDecoration: "underline",
-                          padding: 0
-                        }}
-                      >
-                        Use Live GPS Address
-                      </button>
+                      {isFieldLocked("warehouseLocation") ? (
+                        <span style={{ fontSize: "10.5px", color: "#059669", fontWeight: 700 }}>🔒 Locked from DO</span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (gpsData.locationName) {
+                              setWarehouseLocation(gpsData.locationName);
+                              showToast("success", "Auto-filled with live GPS address!");
+                            }
+                          }}
+                          style={{
+                            background: "transparent",
+                            border: "none",
+                            color: "#059669",
+                            fontSize: "11px",
+                            fontWeight: "700",
+                            cursor: "pointer",
+                            textDecoration: "underline",
+                            padding: 0
+                          }}
+                        >
+                          Use Live GPS Address
+                        </button>
+                      )}
                     </div>
                     <div className="indus-input-wrap">
                       <Building size={15} className="indus-input-icon" />
@@ -2135,102 +2631,138 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
                         type="text"
                         value={warehouseLocation}
                         onChange={e => setWarehouseLocation(e.target.value)}
+                        readOnly={isFieldLocked("warehouseLocation")}
                         placeholder="e.g. Indus Central Warehouse, Sector 62, Noida"
                         className="indus-input"
+                        style={isFieldLocked("warehouseLocation") ? { background: "#f1f5f9", cursor: "not-allowed" } : undefined}
                       />
                     </div>
                   </div>
 
                   <div className="indus-field">
-                    <label>DO Number (Delivery Order No) *</label>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                      <label>DO Number (Delivery Order No) *</label>
+                      {isFieldLocked("doNo") && <span style={{ fontSize: "10.5px", color: "#059669", fontWeight: 700 }}>🔒 Locked from DO</span>}
+                    </div>
                     <div className="indus-input-wrap">
                       <FileText size={15} className="indus-input-icon" />
                       <input
                         type="text"
                         value={doNo}
                         onChange={e => setDoNo(e.target.value.toUpperCase())}
+                        readOnly={isFieldLocked("doNo")}
                         placeholder="e.g. DO/INDUS/2026/094"
                         className="indus-input"
-                        style={{ fontWeight: "700", color: "#059669" }}
+                        style={{ fontWeight: "700", color: "#059669", ...(isFieldLocked("doNo") ? { background: "#f1f5f9", cursor: "not-allowed" } : {}) }}
                       />
                     </div>
                   </div>
 
                   <div className="indus-field">
-                    <label>DO Date *</label>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                      <label>DO Date *</label>
+                      {isFieldLocked("doDate") && <span style={{ fontSize: "10.5px", color: "#059669", fontWeight: 700 }}>🔒 Locked from DO</span>}
+                    </div>
                     <div className="indus-input-wrap">
                       <Calendar size={15} className="indus-input-icon" />
                       <input
                         type="date"
                         value={doDate}
                         onChange={e => setDoDate(e.target.value)}
+                        readOnly={isFieldLocked("doDate")}
                         className="indus-input"
+                        style={isFieldLocked("doDate") ? { background: "#f1f5f9", cursor: "not-allowed" } : undefined}
                       />
                     </div>
                   </div>
 
                   <div className="indus-field">
-                    <label>Last Date of DO (Validity) *</label>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                      <label>Last Date of DO (Validity) *</label>
+                      {isFieldLocked("lastDeliveryDate") && <span style={{ fontSize: "10.5px", color: "#059669", fontWeight: 700 }}>🔒 Locked from DO</span>}
+                    </div>
                     <div className="indus-input-wrap">
                       <Calendar size={15} className="indus-input-icon" />
                       <input
                         type="date"
                         value={lastDeliveryDate}
                         onChange={e => setLastDeliveryDate(e.target.value)}
+                        readOnly={isFieldLocked("lastDeliveryDate")}
                         className="indus-input"
+                        style={isFieldLocked("lastDeliveryDate") ? { background: "#f1f5f9", cursor: "not-allowed" } : undefined}
                       />
                     </div>
                   </div>
 
                   <div className="indus-field">
-                    <label>Total DO Quantity *</label>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                      <label>Total DO Quantity *</label>
+                      {isFieldLocked("totalDoQuantity") && <span style={{ fontSize: "10.5px", color: "#059669", fontWeight: 700 }}>🔒 Locked from DO</span>}
+                    </div>
                     <div className="indus-input-wrap">
                       <input
                         type="text"
                         value={totalDoQuantity}
                         onChange={e => setTotalDoQuantity(e.target.value)}
+                        readOnly={isFieldLocked("totalDoQuantity")}
                         placeholder="e.g. 75 MT or 25 Units"
                         className="indus-input no-icon"
+                        style={isFieldLocked("totalDoQuantity") ? { background: "#f1f5f9", cursor: "not-allowed" } : undefined}
                       />
                     </div>
                   </div>
 
                   <div className="indus-field">
-                    <label>10% Payment Clearance Date *</label>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                      <label>10% Payment Clearance Date (from AL)</label>
+                      {lockedAlFields.includes("tenPercentDate") && <span style={{ fontSize: "10.5px", color: "#0284c7", fontWeight: 700 }}>🔒 Locked from AL</span>}
+                    </div>
                     <div className="indus-input-wrap">
                       <Calendar size={15} className="indus-input-icon" />
                       <input
                         type="date"
                         value={tenPercentDate}
                         onChange={e => setTenPercentDate(e.target.value)}
+                        readOnly={lockedAlFields.includes("tenPercentDate")}
                         className="indus-input"
+                        style={lockedAlFields.includes("tenPercentDate") ? { background: "#f1f5f9", cursor: "not-allowed" } : undefined}
                       />
                     </div>
                   </div>
 
                   <div className="indus-field">
-                    <label>90% Payment Clearance Date *</label>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                      <label>90% Payment Clearance Date (from AL)</label>
+                      {lockedAlFields.includes("ninetyPercentDate") && <span style={{ fontSize: "10.5px", color: "#0284c7", fontWeight: 700 }}>🔒 Locked from AL</span>}
+                    </div>
                     <div className="indus-input-wrap">
                       <Calendar size={15} className="indus-input-icon" />
                       <input
                         type="date"
                         value={ninetyPercentDate}
                         onChange={e => setNinetyPercentDate(e.target.value)}
+                        readOnly={lockedAlFields.includes("ninetyPercentDate")}
                         className="indus-input"
+                        style={lockedAlFields.includes("ninetyPercentDate") ? { background: "#f1f5f9", cursor: "not-allowed" } : undefined}
                       />
                     </div>
                   </div>
                 </div>
 
                 {/* DYNAMIC EQUIPMENT & LOTS WITH "+ ADD MORE" */}
-                <div style={{ borderTop: "1.5px solid #e2e8f0", paddingTop: "20px", marginTop: "10px" }}>
+                <div style={{ borderTop: "1.5px solid #e2e8f0", paddingTop: "20px", marginTop: "10px", opacity: doDocument ? 1 : 0.55, pointerEvents: doDocument ? "auto" : "none" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "14px" }}>
                     <div>
                       <h4 style={{ margin: 0, fontSize: "14px", fontWeight: "800", color: "#0f172a" }}>
-                        Equipment Categories & Lots ({equipmentLots.length})
+                        Equipment Categories &amp; Lots ({equipmentLots.length})
+                        {isFieldLocked("equipmentLots") && (
+                          <span style={{ marginLeft: "8px", fontSize: "11px", color: "#059669", fontWeight: 700 }}>🔒 Extracted from DO</span>
+                        )}
                       </h4>
                       <p style={{ margin: "2px 0 0", fontSize: "11.5px", color: "#64748b" }}>
-                        Add multiple equipment types, lot numbers, and auction records attached to this DO.
+                        {isFieldLocked("equipmentLots")
+                          ? "Equipment & lot details extracted from the DO document are locked; only missing fields can be filled."
+                          : "Add multiple equipment types, lot numbers, and auction records attached to this DO."}
                       </p>
                     </div>
                   </div>
@@ -2239,7 +2771,7 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
                     <div key={item.id} className="indus-dynamic-card">
                       <div className="indus-dynamic-card-header">
                         <span className="indus-dynamic-badge">Equipment / Lot #{idx + 1}</span>
-                        {equipmentLots.length > 1 && (
+                        {equipmentLots.length > 1 && !isFieldLocked("equipmentLots") && (
                           <button
                             type="button"
                             onClick={() => removeEquipmentLot(item.id)}
@@ -2258,7 +2790,9 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
                           <select
                             value={item.equipmentCategory}
                             onChange={e => updateEquipmentLot(item.id, "equipmentCategory", e.target.value)}
+                            disabled={isFieldLocked("equipmentLots") && Boolean(item.equipmentCategory)}
                             className="indus-input no-icon"
+                            style={isFieldLocked("equipmentLots") && item.equipmentCategory ? { background: "#f1f5f9", cursor: "not-allowed" } : undefined}
                           >
                             <option value="DG Set">DG Set (Diesel Generator)</option>
                             <option value="Battery Bank (SMPS/VRLA)">Battery Bank (SMPS/VRLA)</option>
@@ -2278,9 +2812,10 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
                             type="text"
                             value={item.auctionNo}
                             onChange={e => updateEquipmentLot(item.id, "auctionNo", e.target.value.toUpperCase())}
+                            readOnly={isFieldLocked("equipmentLots") && Boolean(item.auctionNo)}
                             placeholder="e.g. AUC/INDUS/2026/89"
                             className="indus-input no-icon"
-                            style={{ fontFamily: "monospace" }}
+                            style={{ fontFamily: "monospace", ...(isFieldLocked("equipmentLots") && item.auctionNo ? { background: "#f1f5f9", cursor: "not-allowed" } : {}) }}
                           />
                         </div>
 
@@ -2290,9 +2825,10 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
                             type="text"
                             value={item.lotNo}
                             onChange={e => updateEquipmentLot(item.id, "lotNo", e.target.value.toUpperCase())}
+                            readOnly={isFieldLocked("equipmentLots") && Boolean(item.lotNo)}
                             placeholder="e.g. LOT-DEL-901"
                             className="indus-input no-icon"
-                            style={{ fontFamily: "monospace", fontWeight: "700", color: "#059669" }}
+                            style={{ fontFamily: "monospace", fontWeight: "700", color: "#059669", ...(isFieldLocked("equipmentLots") && item.lotNo ? { background: "#f1f5f9", cursor: "not-allowed" } : {}) }}
                           />
                         </div>
 
@@ -2302,7 +2838,9 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
                             type="date"
                             value={item.auctionDate}
                             onChange={e => updateEquipmentLot(item.id, "auctionDate", e.target.value)}
+                            readOnly={isFieldLocked("equipmentLots") && Boolean(item.auctionDate)}
                             className="indus-input no-icon"
+                            style={isFieldLocked("equipmentLots") && item.auctionDate ? { background: "#f1f5f9", cursor: "not-allowed" } : undefined}
                           />
                         </div>
 
@@ -2312,22 +2850,26 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
                             type="text"
                             value={item.lotQty}
                             onChange={e => updateEquipmentLot(item.id, "lotQty", e.target.value)}
+                            readOnly={isFieldLocked("equipmentLots") && Boolean(item.lotQty)}
                             placeholder="e.g. 2 Units (15 kVA Kirloskar) or approx 12.5 MT"
                             className="indus-input no-icon"
+                            style={isFieldLocked("equipmentLots") && item.lotQty ? { background: "#f1f5f9", cursor: "not-allowed" } : undefined}
                           />
                         </div>
                       </div>
                     </div>
                   ))}
 
-                  <button
-                    type="button"
-                    onClick={addEquipmentLot}
-                    className="indus-btn-add-more"
-                  >
-                    <Plus size={16} />
-                    <span>+ Add More Equipment / Lot</span>
-                  </button>
+                  {!isFieldLocked("equipmentLots") && (
+                    <button
+                      type="button"
+                      onClick={addEquipmentLot}
+                      className="indus-btn-add-more"
+                    >
+                      <Plus size={16} />
+                      <span>+ Add More Equipment / Lot</span>
+                    </button>
+                  )}
                 </div>
 
                 <div className="indus-footer-actions">
@@ -2343,6 +2885,10 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
                     type="button"
                     className="indus-btn-primary"
                     onClick={() => {
+                      if (!doDocument?.fileData) {
+                        showToast("error", "Please upload the official DO document first!");
+                        return;
+                      }
                       if (!warehouseLocation.trim()) {
                         showToast("error", "Please provide warehouse location");
                         return;
@@ -2807,6 +3353,16 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
                       setSubmittedAudit(null);
                       setEntrySelfie(null);
                       setExitSelfie(null);
+                      setDoDocument(null);
+                      setLockedDoFields([]);
+                      setDoParseMessage(null);
+                      setAlDocument(null);
+                      setLockedAlFields([]);
+                      setAlParseMessage(null);
+                      setDoDate("");
+                      setLastDeliveryDate("");
+                      setTenPercentDate("");
+                      setNinetyPercentDate("");
                       setCurrentStep(1);
                     }}
                   >

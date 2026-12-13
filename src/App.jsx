@@ -631,6 +631,10 @@ function App() {
                 onLogout={handleLogout}
                 isAdmin={true}
                 onSwitchToAdmin={() => setAdminAuditorMode(false)}
+                onProfileUpdated={(updatedUser) => {
+                  setCurrentUser(updatedUser);
+                  localStorage.setItem("auditor_session", JSON.stringify(updatedUser));
+                }}
               />
             </Suspense>
           );
@@ -644,6 +648,10 @@ function App() {
             onLogout={handleLogout}
             isAdmin={false}
             onSwitchToAdmin={null}
+            onProfileUpdated={(updatedUser) => {
+              setCurrentUser(updatedUser);
+              localStorage.setItem("auditor_session", JSON.stringify(updatedUser));
+            }}
           />
         </Suspense>
       );
