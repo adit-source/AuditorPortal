@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, lazy, Suspense } from "react";
-import { GoogleLogin, googleLogout } from "@react-oauth/google";
+import { GoogleOAuthProvider, GoogleLogin, googleLogout } from "@react-oauth/google";
 import trcLogo from "./assets/trc-logo-dark.png";
 import { API_BASE_URL, authFetch, setAuthToken, clearAuthToken } from "./config";
 
@@ -102,6 +102,11 @@ function App() {
   const [rememberMe, setRememberMe] = useState(true);
 
   // Google OAuth, Profile Completion & Account Linking State
+  const envGoogleClientId = (() => {
+    const raw = (import.meta.env.VITE_GOOGLE_CLIENT_ID || "").trim();
+    return raw && !raw.includes("your-client-id") ? raw : "";
+  })();
+  const [googleClientId, setGoogleClientId] = useState(envGoogleClientId);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [googleBtnWidth, setGoogleBtnWidth] = useState(400);
   const googleContainerRef = useRef(null);
@@ -135,7 +140,7 @@ function App() {
 
   const isLogin = page === "login";
 
-  // Check backend connection on mount with fast failure detection
+  // Check backend connection on mount with fast failure detection & public config fallback
   useEffect(() => {
     let isMounted = true;
     const checkApi = async (retriesLeft = 1) => {
@@ -143,6 +148,15 @@ function App() {
         const res = await fetch(`${API_BASE_URL}/health`, {
           signal: AbortSignal.timeout(12000)
         });
+        let data = null;
+        try {
+          data = await res.json();
+        } catch {
+          // Ignore non-JSON health response
+        }
+        if (isMounted && data?.googleClientId && !data.googleClientId.includes("your-client-id")) {
+          setGoogleClientId((prev) => prev || data.googleClientId);
+        }
         if (res.ok && isMounted) {
           setBackendStatus("online");
         } else if (retriesLeft > 0 && isMounted) {
@@ -867,22 +881,31 @@ function App() {
             className="google-oauth-wrapper"
             style={{ width: "100%", display: "flex", flexDirection: "column", alignItems: "center", gap: "8px" }}
           >
-            {import.meta.env.VITE_GOOGLE_CLIENT_ID ? (
-              <div style={{ width: "100%", display: "flex", justifyContent: "center", opacity: googleLoading ? 0.65 : 1, pointerEvents: googleLoading ? "none" : "auto" }}>
-                <GoogleLogin
-                  onSuccess={handleGoogleCredentialSuccess}
-                  onError={handleGoogleError}
-                  theme="outline"
-                  size="large"
-                  shape="rectangular"
-                  text={isLogin ? "continue_with" : "signup_with"}
-                  width={String(googleBtnWidth)}
-                />
+            {googleClientId ? (
+              <GoogleOAuthProvider clientId={googleClientId}>
+                <div style={{ width: "100%", display: "flex", justifyContent: "center", opacity: googleLoading ? 0.65 : 1, pointerEvents: googleLoading ? "none" : "auto" }}>
+                  <GoogleLogin
+                    onSuccess={handleGoogleCredentialSuccess}
+                    onError={handleGoogleError}
+                    theme="outline"
+                    size="large"
+                    shape="rectangular"
+                    text={isLogin ? "continue_with" : "signup_with"}
+                    width={String(googleBtnWidth)}
+                  />
+                </div>
+              </GoogleOAuthProvider>
+            ) : backendStatus === "checking" ? (
+              <div className="form-alert info" style={{ width: "100%" }}>
+                <Sparkles size={16} />
+                <span>Checking Google Sign-In configuration...</span>
               </div>
             ) : (
-              <div className="alert-banner alert-error" style={{ width: "100%" }}>
-                <AlertTriangle size={16} />
-                <span>Google Sign-In is unavailable: VITE_GOOGLE_CLIENT_ID is not configured.</span>
+              <div className="form-alert error" style={{ width: "100%" }}>
+                <AlertTriangle size={16} style={{ flexShrink: 0 }} />
+                <span>
+                  Google Sign-In is unavailable: set a valid Google Client ID (<code>VITE_GOOGLE_CLIENT_ID</code> in Vercel/frontend <code>.env</code> or <code>GOOGLE_CLIENT_ID</code> in backend <code>.env</code>).
+                </span>
               </div>
             )}
             {googleLoading && (
