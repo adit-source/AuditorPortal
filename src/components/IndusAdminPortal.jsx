@@ -2186,37 +2186,81 @@ export default function IndusAdminPortal({ currentUser, onLogout, onSwitchToAudi
                     <span style={{ fontSize: "10.5px", color: "#64748b", fontWeight: 700, display: "block" }}>Vehicle / Slip No</span>
                     <strong style={{ color: "#0f172a" }}>{selectedAudit.vehicle_number || "N/A"} &bull; #{selectedAudit.weighbridge_slip_no || "-"}</strong>
                   </div>
+                  {(selectedAudit.ten_percent_date || selectedAudit.ninety_percent_date) && (
+                    <div>
+                      <span style={{ fontSize: "10.5px", color: "#64748b", fontWeight: 700, display: "block" }}>AL Payment Dates (10% / 90%)</span>
+                      <strong style={{ color: "#1d4ed8" }}>
+                        {selectedAudit.ten_percent_date || "-"} / {selectedAudit.ninety_percent_date || "-"}
+                      </strong>
+                    </div>
+                  )}
                 </div>
 
-                {selectedAudit.excel_file_data && (
-                  <div style={{ marginTop: "12px", padding: "10px 12px", borderRadius: "10px", background: "#ecfdf5", border: "1px solid #a7f3d0", display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "10px" }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "12px", color: "#065f46", fontWeight: 700 }}>
-                      <FileText size={15} />
-                      <span>Official DO Document: {selectedAudit.excel_file_name || `DO_${selectedAudit.do_no || selectedAudit.id}`}</span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleDownloadPhoto(
-                        selectedAudit.excel_file_data,
-                        selectedAudit.excel_file_name || `DO_${selectedAudit.do_no || selectedAudit.id}`
-                      )}
-                      style={{
-                        display: "inline-flex",
-                        alignItems: "center",
-                        gap: "6px",
-                        padding: "6px 12px",
-                        borderRadius: "8px",
-                        border: "none",
-                        background: "#059669",
-                        color: "#ffffff",
-                        fontSize: "11.5px",
-                        fontWeight: 800,
-                        cursor: "pointer"
-                      }}
-                    >
-                      <Download size={13} />
-                      <span>Download DO Document</span>
-                    </button>
+                {(selectedAudit.excel_file_data || selectedAudit.al_file_data) && (
+                  <div style={{ marginTop: "12px", display: "flex", flexDirection: "column", gap: "8px" }}>
+                    {selectedAudit.excel_file_data && (
+                      <div style={{ padding: "10px 12px", borderRadius: "10px", background: "#ecfdf5", border: "1px solid #a7f3d0", display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "10px" }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "12px", color: "#065f46", fontWeight: 700 }}>
+                          <FileText size={15} />
+                          <span>Official DO Document: {selectedAudit.excel_file_name || `DO_${selectedAudit.do_no || selectedAudit.id}`}</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleDownloadPhoto(
+                            selectedAudit.excel_file_data,
+                            selectedAudit.excel_file_name || `DO_${selectedAudit.do_no || selectedAudit.id}`
+                          )}
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: "6px",
+                            padding: "6px 12px",
+                            borderRadius: "8px",
+                            border: "none",
+                            background: "#059669",
+                            color: "#ffffff",
+                            fontSize: "11.5px",
+                            fontWeight: 800,
+                            cursor: "pointer"
+                          }}
+                        >
+                          <Download size={13} />
+                          <span>Download DO Document</span>
+                        </button>
+                      </div>
+                    )}
+
+                    {selectedAudit.al_file_data && (
+                      <div style={{ padding: "10px 12px", borderRadius: "10px", background: "#eff6ff", border: "1px solid #bfdbfe", display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "10px" }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "12px", color: "#1e40af", fontWeight: 700 }}>
+                          <FileText size={15} />
+                          <span>Official AL Document: {selectedAudit.al_file_name || `AL_${selectedAudit.do_no || selectedAudit.id}`}</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleDownloadPhoto(
+                            selectedAudit.al_file_data,
+                            selectedAudit.al_file_name || `AL_${selectedAudit.do_no || selectedAudit.id}`
+                          )}
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: "6px",
+                            padding: "6px 12px",
+                            borderRadius: "8px",
+                            border: "none",
+                            background: "#0284c7",
+                            color: "#ffffff",
+                            fontSize: "11.5px",
+                            fontWeight: 800,
+                            cursor: "pointer"
+                          }}
+                        >
+                          <Download size={13} />
+                          <span>Download AL Document</span>
+                        </button>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>

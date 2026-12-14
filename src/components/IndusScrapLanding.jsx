@@ -798,6 +798,8 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
       vehicle_number: invoicesList[0]?.vehicleNumber || "",
       excel_file_data: doDocument?.fileData || null,
       excel_file_name: doDocument?.fileName || null,
+      al_file_data: alDocument?.fileData || null,
+      al_file_name: alDocument?.fileName || null,
       exit_selfie: exitSelfie,
       exit_gps: gpsData.locationName
     };
