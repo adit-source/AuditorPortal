@@ -91,6 +91,12 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
   const [alParseMessage, setAlParseMessage] = useState(null);
   const [showAlTextPreview, setShowAlTextPreview] = useState(false);
 
+  const [paymentDocument, setPaymentDocument] = useState(null); // Indus Towers Payment Receipt (90% date)
+  const [paymentParsing, setPaymentParsing] = useState(false);
+  const [lockedPaymentFields, setLockedPaymentFields] = useState([]);
+  const [paymentParseMessage, setPaymentParseMessage] = useState(null);
+  const [showPaymentTextPreview, setShowPaymentTextPreview] = useState(false);
+
   // Multiple Equipment / Lots
   const [equipmentLots, setEquipmentLots] = useState([
     {
@@ -98,8 +104,8 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
       equipmentCategory: "DG Set",
       auctionNo: "",
       lotNo: "",
-      auctionDate: new Date().toISOString().split("T")[0],
-      lotQty: ""
+      auctionDate: "",
+      rate: ""
     }
   ]);
 
@@ -111,8 +117,8 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
         equipmentCategory: "Battery Bank (SMPS/VRLA)",
         auctionNo: "",
         lotNo: "",
-        auctionDate: new Date().toISOString().split("T")[0],
-        lotQty: ""
+        auctionDate: "",
+        rate: ""
       }
     ]);
   };
@@ -643,9 +649,12 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
     reader.readAsDataURL(file);
   };
 
-  const isFieldLocked = (fieldName) => lockedDoFields.includes(fieldName) || lockedAlFields.includes(fieldName);
+  const isFieldLocked = (fieldName) =>
+    lockedDoFields.includes(fieldName) ||
+    lockedAlFields.includes(fieldName) ||
+    lockedPaymentFields.includes(fieldName);
 
-  // Shared DO & AL Document Upload + Auto-Fill Handler
+  // Shared DO, AL & Payment Receipt Document Upload + Auto-Fill Handler
   const handleDocumentUpload = (e, docType = "DO") => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -657,8 +666,9 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
     }
 
     const isAl = docType === "AL";
-    const setParsing = isAl ? setAlParsing : setDoParsing;
-    const setMessage = isAl ? setAlParseMessage : setDoParseMessage;
+    const isPayment = docType === "PAYMENT";
+    const setParsing = isPayment ? setPaymentParsing : isAl ? setAlParsing : setDoParsing;
+    const setMessage = isPayment ? setPaymentParseMessage : isAl ? setAlParseMessage : setDoParseMessage;
 
     const reader = new FileReader();
     reader.onload = async () => {
@@ -686,9 +696,19 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
         const ext = data.extracted || {};
         const locked = Array.isArray(data.lockedFields) ? data.lockedFields : [];
 
-        if (isAl) {
-          if (ext.tenPercentDate) setTenPercentDate(ext.tenPercentDate);
+        if (isPayment) {
           if (ext.ninetyPercentDate) setNinetyPercentDate(ext.ninetyPercentDate);
+          setPaymentDocument({
+            fileName: file.name,
+            mimeType: file.type,
+            fileData,
+            extractionMethod: data.extractionMethod || "parsed",
+            rawPreview: data.rawPreview || ""
+          });
+          setLockedPaymentFields(locked);
+          setShowPaymentTextPreview(false);
+        } else if (isAl) {
+          if (ext.tenPercentDate) setTenPercentDate(ext.tenPercentDate);
           if (ext.state && !lockedDoFields.includes("state")) setState(ext.state);
           if (ext.totalDoQuantity && !totalDoQuantity) setTotalDoQuantity(ext.totalDoQuantity);
           if (Array.isArray(ext.equipmentLots) && ext.equipmentLots.length > 0 && !lockedDoFields.includes("equipmentLots")) {
@@ -699,7 +719,7 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
                 auctionNo: lot.auctionNo || "",
                 lotNo: lot.lotNo || "",
                 auctionDate: lot.auctionDate || "",
-                lotQty: lot.lotQty || ""
+                rate: lot.rate || lot.lotQty || ""
               }))
             );
           }
@@ -727,7 +747,7 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
                 auctionNo: lot.auctionNo || "",
                 lotNo: lot.lotNo || "",
                 auctionDate: lot.auctionDate || "",
-                lotQty: lot.lotQty || ""
+                rate: lot.rate || lot.lotQty || ""
               }))
             );
           }
@@ -743,10 +763,11 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
           setShowDoTextPreview(false);
         }
 
+        const labelDoc = isPayment ? "Payment Receipt" : docType;
         const msg =
           locked.length > 0
-            ? `${docType} verified (${data.extractionMethod}): ${locked.length} field(s) auto-filled & locked.`
-            : `${docType} attached. No matching fields auto-detected — click "View Read Text" or fill manually.`;
+            ? `${labelDoc} verified (${data.extractionMethod}): ${locked.length} field(s) auto-filled & locked.`
+            : `${labelDoc} attached. No matching fields auto-detected — click "View Read Text" or fill manually.`;
         setMessage({ type: locked.length > 0 ? "success" : "info", text: msg });
         showToast(locked.length > 0 ? "success" : "info", msg);
       } catch (err) {
@@ -800,6 +821,8 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
       excel_file_name: doDocument?.fileName || null,
       al_file_data: alDocument?.fileData || null,
       al_file_name: alDocument?.fileName || null,
+      payment_file_data: paymentDocument?.fileData || null,
+      payment_file_name: paymentDocument?.fileName || null,
       exit_selfie: exitSelfie,
       exit_gps: gpsData.locationName
     };
@@ -2359,8 +2382,8 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
                   <span className="indus-section-badge">STEP 2 OF 4</span>
                 </div>
 
-                {/* STEP 2A & 2B: DO + AL DOCUMENT UPLOADS */}
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(290px, 1fr))", gap: "14px", marginBottom: "22px" }}>
+                {/* STEP 2A, 2B & 2C: DO + AL + PAYMENT RECEIPT UPLOADS */}
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: "14px", marginBottom: "22px" }}>
                   {/* 2A: MANDATORY DO UPLOAD */}
                   <div
                     style={{
@@ -2474,7 +2497,7 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
                           )}
                         </div>
                         <p style={{ margin: "4px 0 0", fontSize: "11.5px", color: "#475569" }}>
-                          {alParsing ? "Reading AL..." : "Auto-fills 10% & 90% payment dates from Allotment/Acceptance Letter."}
+                          {alParsing ? "Reading AL..." : "Picks 10% date from ePayment Seller Mail dt."}
                         </p>
                       </div>
 
@@ -2541,6 +2564,98 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
                     {showAlTextPreview && alDocument?.rawPreview && (
                       <pre style={{ marginTop: "8px", padding: "9px 10px", borderRadius: "8px", background: "#0f172a", color: "#e2e8f0", fontSize: "10.5px", lineHeight: 1.4, maxHeight: "140px", overflow: "auto", whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
                         {alDocument.rawPreview}
+                      </pre>
+                    )}
+                  </div>
+
+                  {/* 2C: INDUS TOWERS PAYMENT RECEIPT (FOR 90% DATE) */}
+                  <div
+                    style={{
+                      background: paymentDocument ? "#ecfdf5" : "#f8fafc",
+                      border: `2px dashed ${paymentDocument ? "#10b981" : "#cbd5e1"}`,
+                      borderRadius: "14px",
+                      padding: "16px"
+                    }}
+                  >
+                    <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "10px" }}>
+                      <div>
+                        <div style={{ display: "flex", alignItems: "center", gap: "7px", fontWeight: 800, fontSize: "13.5px", color: "#0f172a" }}>
+                          <Upload size={16} style={{ color: "#7c3aed" }} />
+                          <span>{paymentDocument ? `Receipt: ${paymentDocument.fileName}` : "Step 2C: Upload Payment Receipt"}</span>
+                          {paymentDocument && (
+                            <span style={{ fontSize: "10.5px", padding: "2px 7px", borderRadius: "999px", background: "#ede9fe", color: "#5b21b6", fontWeight: 800 }}>
+                              ✓ {paymentDocument.extractionMethod?.toUpperCase()}
+                            </span>
+                          )}
+                        </div>
+                        <p style={{ margin: "4px 0 0", fontSize: "11.5px", color: "#475569" }}>
+                          {paymentParsing ? "Reading Payment Receipt..." : "Picks 90% date from Indus Towers payment receipt."}
+                        </p>
+                      </div>
+
+                      <label
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "6px",
+                          padding: "8px 14px",
+                          borderRadius: "9px",
+                          background: paymentParsing ? "#64748b" : "#7c3aed",
+                          color: "#ffffff",
+                          fontSize: "12px",
+                          fontWeight: 700,
+                          cursor: paymentParsing ? "wait" : "pointer",
+                          whiteSpace: "nowrap"
+                        }}
+                      >
+                        <Upload size={14} />
+                        <span>{paymentParsing ? "Reading..." : paymentDocument ? "Re-upload Receipt" : "Upload Receipt"}</span>
+                        <input
+                          type="file"
+                          accept=".pdf,.xlsx,.xls,.csv,.jpg,.jpeg,.png,.webp"
+                          onChange={(e) => handleDocumentUpload(e, "PAYMENT")}
+                          disabled={paymentParsing}
+                          style={{ display: "none" }}
+                        />
+                      </label>
+                    </div>
+
+                    {paymentParseMessage && (
+                      <div
+                        style={{
+                          marginTop: "10px",
+                          padding: "8px 10px",
+                          borderRadius: "8px",
+                          fontSize: "11.5px",
+                          fontWeight: 600,
+                          background: paymentParseMessage.type === "success" ? "#ede9fe" : "#fef3c7",
+                          color: paymentParseMessage.type === "success" ? "#5b21b6" : "#92400e",
+                          display: "flex",
+                          flexWrap: "wrap",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          gap: "6px"
+                        }}
+                      >
+                        <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                          {paymentParseMessage.type === "success" ? <Lock size={13} /> : <AlertTriangle size={13} />}
+                          <span>{paymentParseMessage.text}</span>
+                        </div>
+                        {paymentDocument?.rawPreview && (
+                          <button
+                            type="button"
+                            onClick={() => setShowPaymentTextPreview((prev) => !prev)}
+                            style={{ background: "transparent", border: "none", color: "#6d28d9", fontSize: "11px", fontWeight: 700, textDecoration: "underline", cursor: "pointer", padding: 0 }}
+                          >
+                            {showPaymentTextPreview ? "Hide Read Text" : "View Read Text"}
+                          </button>
+                        )}
+                      </div>
+                    )}
+
+                    {showPaymentTextPreview && paymentDocument?.rawPreview && (
+                      <pre style={{ marginTop: "8px", padding: "9px 10px", borderRadius: "8px", background: "#0f172a", color: "#e2e8f0", fontSize: "10.5px", lineHeight: 1.4, maxHeight: "140px", overflow: "auto", whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
+                        {paymentDocument.rawPreview}
                       </pre>
                     )}
                   </div>
@@ -2734,8 +2849,8 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
 
                   <div className="indus-field">
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                      <label>90% Payment Clearance Date (from AL)</label>
-                      {lockedAlFields.includes("ninetyPercentDate") && <span style={{ fontSize: "10.5px", color: "#0284c7", fontWeight: 700 }}>🔒 Locked from AL</span>}
+                      <label>90% Payment Clearance Date (from Receipt)</label>
+                      {lockedPaymentFields.includes("ninetyPercentDate") && <span style={{ fontSize: "10.5px", color: "#7c3aed", fontWeight: 700 }}>🔒 Locked from Receipt</span>}
                     </div>
                     <div className="indus-input-wrap">
                       <Calendar size={15} className="indus-input-icon" />
@@ -2743,9 +2858,9 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
                         type="date"
                         value={ninetyPercentDate}
                         onChange={e => setNinetyPercentDate(e.target.value)}
-                        readOnly={lockedAlFields.includes("ninetyPercentDate")}
+                        readOnly={lockedPaymentFields.includes("ninetyPercentDate")}
                         className="indus-input"
-                        style={lockedAlFields.includes("ninetyPercentDate") ? { background: "#f1f5f9", cursor: "not-allowed" } : undefined}
+                        style={lockedPaymentFields.includes("ninetyPercentDate") ? { background: "#f1f5f9", cursor: "not-allowed" } : undefined}
                       />
                     </div>
                   </div>
@@ -2796,6 +2911,22 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
                             className="indus-input no-icon"
                             style={isFieldLocked("equipmentLots") && item.equipmentCategory ? { background: "#f1f5f9", cursor: "not-allowed" } : undefined}
                           >
+                            {item.equipmentCategory &&
+                              ![
+                                "TX RACK",
+                                "DG Set",
+                                "Battery Bank (SMPS/VRLA)",
+                                "Power Plant / Rectifier",
+                                "Copper / Aluminum Cables",
+                                "Tower Structure Galvanized Steel",
+                                "Solar Panels & Inverter",
+                                "Transformer / Stabilizer",
+                                "Air Conditioner (AC) Units",
+                                "Misc Telecom Scrap",
+                              ].includes(item.equipmentCategory) && (
+                                <option value={item.equipmentCategory}>{item.equipmentCategory}</option>
+                              )}
+                            <option value="TX RACK">TX RACK</option>
                             <option value="DG Set">DG Set (Diesel Generator)</option>
                             <option value="Battery Bank (SMPS/VRLA)">Battery Bank (SMPS/VRLA)</option>
                             <option value="Power Plant / Rectifier">Power Plant / Rectifier</option>
@@ -2809,13 +2940,13 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
                         </div>
 
                         <div className="indus-field">
-                          <label>Auction Number *</label>
+                          <label>E-Auction Number *</label>
                           <input
                             type="text"
                             value={item.auctionNo}
                             onChange={e => updateEquipmentLot(item.id, "auctionNo", e.target.value.toUpperCase())}
                             readOnly={isFieldLocked("equipmentLots") && Boolean(item.auctionNo)}
-                            placeholder="e.g. AUC/INDUS/2026/89"
+                            placeholder="e.g. MSTC/WRO/INDUS/26-27/123"
                             className="indus-input no-icon"
                             style={{ fontFamily: "monospace", ...(isFieldLocked("equipmentLots") && item.auctionNo ? { background: "#f1f5f9", cursor: "not-allowed" } : {}) }}
                           />
@@ -2835,7 +2966,7 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
                         </div>
 
                         <div className="indus-field">
-                          <label>Auction Date *</label>
+                          <label>Start Date (Auction Date) *</label>
                           <input
                             type="date"
                             value={item.auctionDate}
@@ -2847,15 +2978,15 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
                         </div>
 
                         <div className="indus-field indus-col-span-2">
-                          <label>Quantity / Description</label>
+                          <label>Rate *</label>
                           <input
                             type="text"
-                            value={item.lotQty}
-                            onChange={e => updateEquipmentLot(item.id, "lotQty", e.target.value)}
-                            readOnly={isFieldLocked("equipmentLots") && Boolean(item.lotQty)}
-                            placeholder="e.g. 2 Units (15 kVA Kirloskar) or approx 12.5 MT"
+                            value={item.rate}
+                            onChange={e => updateEquipmentLot(item.id, "rate", e.target.value)}
+                            readOnly={isFieldLocked("equipmentLots") && Boolean(item.rate)}
+                            placeholder="e.g. 1,45,000 or 285.50"
                             className="indus-input no-icon"
-                            style={isFieldLocked("equipmentLots") && item.lotQty ? { background: "#f1f5f9", cursor: "not-allowed" } : undefined}
+                            style={isFieldLocked("equipmentLots") && item.rate ? { background: "#f1f5f9", cursor: "not-allowed" } : undefined}
                           />
                         </div>
                       </div>
@@ -3361,6 +3492,9 @@ export default function IndusScrapLanding({ currentUser, onLogout, isAdmin, onSw
                       setAlDocument(null);
                       setLockedAlFields([]);
                       setAlParseMessage(null);
+                      setPaymentDocument(null);
+                      setLockedPaymentFields([]);
+                      setPaymentParseMessage(null);
                       setDoDate("");
                       setLastDeliveryDate("");
                       setTenPercentDate("");

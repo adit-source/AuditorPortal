@@ -2196,7 +2196,7 @@ export default function IndusAdminPortal({ currentUser, onLogout, onSwitchToAudi
                   )}
                 </div>
 
-                {(selectedAudit.excel_file_data || selectedAudit.al_file_data) && (
+                {(selectedAudit.excel_file_data || selectedAudit.al_file_data || selectedAudit.payment_file_data) && (
                   <div style={{ marginTop: "12px", display: "flex", flexDirection: "column", gap: "8px" }}>
                     {selectedAudit.excel_file_data && (
                       <div style={{ padding: "10px 12px", borderRadius: "10px", background: "#ecfdf5", border: "1px solid #a7f3d0", display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "10px" }}>
@@ -2261,6 +2261,38 @@ export default function IndusAdminPortal({ currentUser, onLogout, onSwitchToAudi
                         </button>
                       </div>
                     )}
+
+                    {selectedAudit.payment_file_data && (
+                      <div style={{ padding: "10px 12px", borderRadius: "10px", background: "#f5f3ff", border: "1px solid #ddd6fe", display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "10px" }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "12px", color: "#5b21b6", fontWeight: 700 }}>
+                          <FileText size={15} />
+                          <span>Payment Receipt (90%): {selectedAudit.payment_file_name || `Receipt_${selectedAudit.do_no || selectedAudit.id}`}</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleDownloadPhoto(
+                            selectedAudit.payment_file_data,
+                            selectedAudit.payment_file_name || `Receipt_${selectedAudit.do_no || selectedAudit.id}`
+                          )}
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: "6px",
+                            padding: "6px 12px",
+                            borderRadius: "8px",
+                            border: "none",
+                            background: "#7c3aed",
+                            color: "#ffffff",
+                            fontSize: "11.5px",
+                            fontWeight: 800,
+                            cursor: "pointer"
+                          }}
+                        >
+                          <Download size={13} />
+                          <span>Download Receipt</span>
+                        </button>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -2276,7 +2308,7 @@ export default function IndusAdminPortal({ currentUser, onLogout, onSwitchToAudi
                       <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
                         {parsedLots.map((lot, i) => (
                           <div key={i} style={{ padding: "8px 10px", borderRadius: "8px", background: "#f0fdf4", border: "1px solid #dcfce7", fontSize: "12px", color: "#0f172a" }}>
-                            <strong>{lot.equipmentCategory || lot.assetName || lot.category || "Scrap Lot"}</strong> &bull; Lot: {lot.lotNo || "-"} {lot.auctionNo ? `(${lot.auctionNo})` : ""} &bull; Qty: <strong>{lot.lotQty || lot.quantity || lot.totalQuantity || "-"}</strong>
+                            <strong>{lot.equipmentCategory || lot.assetName || lot.category || "Scrap Lot"}</strong> &bull; Lot: {lot.lotNo || "-"} {lot.auctionNo ? `(${lot.auctionNo})` : ""} {lot.auctionDate ? `&bull; Start: ${lot.auctionDate}` : ""} &bull; {lot.rate ? `Rate: ${lot.rate}` : `Qty: ${lot.lotQty || lot.quantity || lot.totalQuantity || "-"}`}
                           </div>
                         ))}
                       </div>
